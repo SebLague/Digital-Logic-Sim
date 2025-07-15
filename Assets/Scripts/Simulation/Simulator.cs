@@ -376,10 +376,7 @@ namespace DLS.Simulation
 						// Clear back buffer
 						if (PinState.FirstBitHigh(resetPin))
 						{
-							for (int i = 0; i < addressSpace; i++)
-							{
-								chip.InternalState[i + addressSpace] = 0;
-							}
+							Array.Clear(chip.InternalState, addressSpace, addressSpace);
 						}
 						// Write to back-buffer
 						else if (PinState.FirstBitHigh(writePin))
@@ -392,10 +389,7 @@ namespace DLS.Simulation
 						// Copy back-buffer to display buffer
 						if (PinState.FirstBitHigh(refreshPin))
 						{
-							for (int i = 0; i < addressSpace; i++)
-							{
-								chip.InternalState[i] = chip.InternalState[i + addressSpace];
-							}
+							Array.Copy(chip.InternalState, addressSpace, chip.InternalState, 0, addressSpace);
 						}
 					}
 
