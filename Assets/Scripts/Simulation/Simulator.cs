@@ -368,8 +368,9 @@ namespace DLS.Simulation
 
 					// Detect clock rising edge
 					bool clockHigh = PinState.FirstBitHigh(clockPin);
-					bool isRisingEdge = clockHigh && chip.InternalState[^1] == 0;
-					chip.InternalState[^1] = clockHigh ? 1u : 0;
+					int lastIndex = chip.InternalState.Length - 1;
+					bool isRisingEdge = clockHigh && chip.InternalState[lastIndex] == 0;
+					chip.InternalState[lastIndex] = clockHigh ? 1u : 0;
 
 					if (isRisingEdge)
 					{
@@ -413,8 +414,9 @@ namespace DLS.Simulation
 
 					// Detect clock rising edge
 					bool clockHigh = PinState.FirstBitHigh(clockPin);
-					bool isRisingEdge = clockHigh && chip.InternalState[^1] == 0;
-					chip.InternalState[^1] = clockHigh ? 1u : 0;
+					int lastIndex = chip.InternalState.Length - 1;
+					bool isRisingEdge = clockHigh && chip.InternalState[lastIndex] == 0;
+					chip.InternalState[lastIndex] = clockHigh ? 1u : 0;
 
 					if (isRisingEdge)
 					{
@@ -460,8 +462,9 @@ namespace DLS.Simulation
 
 					// Detect clock rising edge
 					bool clockHigh = PinState.FirstBitHigh(clockPin);
-					bool isRisingEdge = clockHigh && chip.InternalState[^1] == 0;
-					chip.InternalState[^1] = clockHigh ? 1u : 0;
+					int lastIndex = chip.InternalState.Length - 1;
+					bool isRisingEdge = clockHigh && chip.InternalState[lastIndex] == 0;
+					chip.InternalState[lastIndex] = clockHigh ? 1u : 0;
 
 					// Write/Reset on rising edge
 					if (isRisingEdge)
