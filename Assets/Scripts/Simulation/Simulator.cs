@@ -465,6 +465,7 @@ namespace DLS.Simulation
 					int lastIndex = chip.InternalState.Length - 1;
 					bool isRisingEdge = clockHigh && chip.InternalState[lastIndex] == 0;
 					chip.InternalState[lastIndex] = clockHigh ? 1u : 0;
+					uint address = PinState.GetBitStates(addressPin);
 
 					// Write/Reset on rising edge
 					if (isRisingEdge)
@@ -478,12 +479,12 @@ namespace DLS.Simulation
 						}
 						else if (PinState.FirstBitHigh(writeEnablePin))
 						{
-							chip.InternalState[PinState.GetBitStates(addressPin)] = PinState.GetBitStates(dataPin);
+							chip.InternalState[address] = PinState.GetBitStates(dataPin);
 						}
 					}
 
 					// Output data at current address
-					chip.OutputPins[0].State = (ushort)chip.InternalState[PinState.GetBitStates(addressPin)];
+					chip.OutputPins[0].State = (ushort)chip.InternalState[address];
 
 					break;
 				}
