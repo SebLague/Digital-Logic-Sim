@@ -236,8 +236,8 @@ namespace DLS.Simulation
 				}
 				case ChipType.Clock:
 				{
-					bool high = stepsPerClockTransition != 0 && ((simulationFrame / stepsPerClockTransition) & 1) == 0;
-					PinState.Set(ref chip.OutputPins[0].State, high ? PinState.LogicHigh : PinState.LogicLow);
+					bool isHigh = stepsPerClockTransition != 0 && ((simulationFrame / stepsPerClockTransition) & 1) == 0;
+					PinState.Set(ref chip.OutputPins[0].State, isHigh ? PinState.LogicHigh : PinState.LogicLow);
 					break;
 				}
 				case ChipType.Pulse:
@@ -367,10 +367,10 @@ namespace DLS.Simulation
 					uint clockPin = chip.InputPins[7].State;
 
 					// Detect clock rising edge
-					bool clockHigh = PinState.FirstBitHigh(clockPin);
+					bool isClockHigh = PinState.FirstBitHigh(clockPin);
 					int lastIndex = chip.InternalState.Length - 1;
-					bool isRisingEdge = clockHigh && chip.InternalState[lastIndex] == 0;
-					chip.InternalState[lastIndex] = clockHigh ? 1u : 0;
+					bool isRisingEdge = isClockHigh && chip.InternalState[lastIndex] == 0;
+					chip.InternalState[lastIndex] = isClockHigh ? 1u : 0;
 
 					if (isRisingEdge)
 					{
@@ -413,20 +413,17 @@ namespace DLS.Simulation
 					uint clockPin = chip.InputPins[5].State;
 
 					// Detect clock rising edge
-					bool clockHigh = PinState.FirstBitHigh(clockPin);
+					bool isClockHigh = PinState.FirstBitHigh(clockPin);
 					int lastIndex = chip.InternalState.Length - 1;
-					bool isRisingEdge = clockHigh && chip.InternalState[lastIndex] == 0;
-					chip.InternalState[lastIndex] = clockHigh ? 1u : 0;
+					bool isRisingEdge = isClockHigh && chip.InternalState[lastIndex] == 0;
+					chip.InternalState[lastIndex] = isClockHigh ? 1u : 0;
 
 					if (isRisingEdge)
 					{
 						// Clear back buffer
 						if (PinState.FirstBitHigh(resetPin))
 						{
-							for (int i = 0; i < addressSpace; i++)
-							{
-								chip.InternalState[i + addressSpace] = 0;
-							}
+							Array.Clear(chip.InternalState, addressSpace, addressSpace);
 						}
 						// Write to back-buffer
 						else if (PinState.FirstBitHigh(writePin))
@@ -439,10 +436,7 @@ namespace DLS.Simulation
 						// Copy back-buffer to display buffer
 						if (PinState.FirstBitHigh(refreshPin))
 						{
-							for (int i = 0; i < addressSpace; i++)
-							{
-								chip.InternalState[i] = chip.InternalState[i + addressSpace];
-							}
+							Array.Copy(chip.InternalState, addressSpace, chip.InternalState, 0, addressSpace);
 						}
 					}
 
@@ -461,10 +455,10 @@ namespace DLS.Simulation
 					uint clockPin = chip.InputPins[4].State;
 
 					// Detect clock rising edge
-					bool clockHigh = PinState.FirstBitHigh(clockPin);
+					bool isClockHigh = PinState.FirstBitHigh(clockPin);
 					int lastIndex = chip.InternalState.Length - 1;
-					bool isRisingEdge = clockHigh && chip.InternalState[lastIndex] == 0;
-					chip.InternalState[lastIndex] = clockHigh ? 1u : 0;
+					bool isRisingEdge = isClockHigh && chip.InternalState[lastIndex] == 0;
+					chip.InternalState[lastIndex] = isClockHigh ? 1u : 0;
 					uint address = PinState.GetBitStates(addressPin);
 
 					// Write/Reset on rising edge
@@ -472,10 +466,7 @@ namespace DLS.Simulation
 					{
 						if (PinState.FirstBitHigh(resetPin))
 						{
-							for (int i = 0; i < 256; i++)
-							{
-								chip.InternalState[i] = 0;
-							}
+							Array.Clear(chip.InternalState, 0, 256);
 						}
 						else if (PinState.FirstBitHigh(writeEnablePin))
 						{
