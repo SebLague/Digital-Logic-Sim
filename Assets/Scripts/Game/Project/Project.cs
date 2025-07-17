@@ -9,6 +9,7 @@ using DLS.SaveSystem;
 using DLS.Simulation;
 using Seb.Helpers;
 using UnityEngine;
+using UnityEngine.Windows;
 using Debug = UnityEngine.Debug;
 
 namespace DLS.Game
@@ -21,7 +22,11 @@ namespace DLS.Game
 			Rename,
 			SaveAs
 		}
-
+		public static readonly List<KeyValuePair<PinBitCount,PinBitCount>> SplitMergePairs = new() {
+			new(8,4), new(8,1),
+			new(4,1)
+		};
+		public static readonly List<PinBitCount> PinBitCounts = new List<PinBitCount> { 1, 4, 8};
 		public static Project ActiveProject;
 		public readonly ChipLibrary chipLibrary;
 
@@ -181,7 +186,7 @@ namespace DLS.Game
 			// (same thing if saving a new version of it)
 			if (ViewedChip.LastSavedDescription != null && saveMode != SaveMode.SaveAs)
 			{
-				UpdateAndSaveAffectedChips(ViewedChip.LastSavedDescription, saveChipDescription, false);
+                UpdateAndSaveAffectedChips(ViewedChip.LastSavedDescription, saveChipDescription, false);
 			}
 
 			if (saveMode is SaveMode.Rename)
@@ -233,6 +238,7 @@ namespace DLS.Game
 			devChip.SetSimChip(new SimChip());
 			SetNewActiveDevChip(devChip);
 		}
+
 
 		public void LoadDevChipOrCreateNewIfDoesntExist(string chipName)
 		{
@@ -296,6 +302,14 @@ namespace DLS.Game
 			simChip.UpdateInternalState(romChip.InternalData);
 		}
 
+		public void NotifyRomContentsEditedRuntime(SimChip simChip)
+		{
+			bool foundChip = ViewedChip.TryGetSubChipByID(simChip.ID, out SubChipInstance instance);
+			if (foundChip) {
+				instance.UpdateInternalData(simChip.InternalState);
+			}
+		}
+
 		public void NotifyLEDColourChanged(SubChipInstance ledChip, uint colIndex)
 		{
 			SimChip simChip = rootSimChip.GetSubChipFromID(ledChip.ID);
@@ -303,7 +317,33 @@ namespace DLS.Game
 			ledChip.InternalData[0] = colIndex;
 		}
 
-		public void DeleteChip(string chipToDeleteName)
+		public void NotifyButtonColourChanged(SubChipInstance buttonChip, uint colIndex)
+		{
+            SimChip simChip = rootSimChip.GetSubChipFromID(buttonChip.ID);
+            simChip.InternalState[0] = colIndex;
+            buttonChip.InternalData[0] = colIndex;
+        }
+
+		public void NotifyToggleStateChanged(SimChip simChip)
+		{
+            bool foundChip = ViewedChip.TryGetSubChipByID(simChip.ID, out SubChipInstance instance);
+            if (foundChip)
+            {
+                instance.UpdateInternalData(simChip.InternalState);
+            }
+        }
+		
+		public void NotifyConstantEdited(SubChipInstance constantChip, ushort value)
+		{
+            SimChip simChip = rootSimChip.
+				GetSubChipFromID
+				(constantChip.ID);
+			constantChip.InternalData[0] = value;
+            simChip.UpdateInternalState(constantChip.InternalData);
+
+        }
+
+        public void DeleteChip(string chipToDeleteName)
 		{
 			// If the current chip only contains the deleted chip directly as a subchip, it will be removed from the sim and everything is fine.
 			// However, if it is contained indirectly somewhere within one of the chip's subchips (or their subchips, etc), then it's a bit tricky (and
@@ -327,7 +367,7 @@ namespace DLS.Game
 			SetStarred(chipToDeleteName, false, false, false); // ensure removed from starred list
 			EnsureChipRemovedFromCollections(chipToDeleteName);
 			UpdateAndSaveProjectDescription();
-
+			
 
 			// If has deleted the chip that's currently being edited, then open a blank chip
 			if (ChipDescription.NameMatch(ViewedChip.ChipName, chipToDeleteName))
@@ -389,6 +429,25 @@ namespace DLS.Game
 					}
 				}
 			}
+		}
+
+		public void CreateBlankNote(Vector2 position, string text)
+		{
+			// Get all possible values of the NoteColour enum
+			Array colours = Enum.GetValues(typeof(NoteColour));
+
+			// Select a random color
+			NoteColour randomColour = (NoteColour)colours.GetValue(UnityEngine.Random.Range(0, colours.Length));
+
+			// Create the note with the random color
+			NoteDescription noteDesc = new NoteDescription(
+				IDGenerator.GenerateNewElementID(editModeChip),
+				randomColour,
+				text,
+				position
+			);
+
+			controller.StartPlacingNote(noteDesc);
 		}
 
 		bool ChipContainsSubChipDirectly(DevChipInstance chip, string targetName)
@@ -484,6 +543,7 @@ namespace DLS.Game
 		public void NotifyExit()
 		{
 			simThreadActive = false;
+			ActiveProject.UpdateAndSaveProjectDescription(ActiveProject.description);
 		}
 
 		void SimThread()
@@ -690,5 +750,47 @@ namespace DLS.Game
 				}
 			}
 		}
-	}
+
+		public void AddNewPinSize(int pinSize)
+		{
+			PinBitCount pinBitCount = pinSize;
+			description.pinBitCounts.Add(pinBitCount);
+			ChipDescription inPin = BuiltinChipCreator.CreateInPin(pinBitCount);
+            ChipDescription outPin = BuiltinChipCreator.CreateOutPin(pinBitCount);
+			ChipDescription bus = BuiltinChipCreator.CreateBus(pinBitCount);
+			ChipDescription busTerminus = BuiltinChipCreator.CreateBusTerminus(pinBitCount);
+            chipLibrary.NotifyChipSaved(inPin);
+            chipLibrary.NotifyChipSaved(outPin);
+            chipLibrary.NotifyChipSaved(bus);
+            chipLibrary.NotifyChipSaved(busTerminus, true);
+
+
+            if (description.ChipCollections.Any(c => c.Name == "IN/OUT"))
+			{
+				description.ChipCollections.First(c => c.Name == "IN/OUT").Chips.Add(inPin.Name);
+                description.ChipCollections.First(c => c.Name == "IN/OUT").Chips.Add(outPin.Name);
+            }
+
+			if(description.ChipCollections.Any(c => c.Name == "BUS"))
+			{
+				description.ChipCollections.First(c => c.Name == "BUS").Chips.Add(bus.Name);
+			}
+        }
+
+		public void AddNewMergeSplit(int a, int b)
+		{
+			KeyValuePair<PinBitCount, PinBitCount> pair = new(Math.Max(a,b), Math.Min(b,a));
+			description.SplitMergePairs.Add(pair);
+			ChipDescription mergeChip = BuiltinChipCreator.CreateMergeChip(pair);
+			ChipDescription splitChip = BuiltinChipCreator.CreateSplitChip(pair);
+			chipLibrary.NotifyChipSaved(mergeChip);
+			chipLibrary.NotifyChipSaved(splitChip);
+            if (description.ChipCollections.Any(c => c.Name == "MERGE/SPLIT"))
+            {
+                description.ChipCollections.First(c => c.Name == "MERGE/SPLIT").Chips.Add(mergeChip.Name);
+                description.ChipCollections.First(c => c.Name == "MERGE/SPLIT").Chips.Add(splitChip.Name);
+            }
+
+        }
+    }
 }
