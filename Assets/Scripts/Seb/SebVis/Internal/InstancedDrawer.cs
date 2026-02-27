@@ -14,14 +14,11 @@ namespace Seb.Vis.Internal
 		static readonly int transformOffsetID = Shader.PropertyToID("LayerOffset");
 		static readonly int transformScaleID = Shader.PropertyToID("LayerScale");
 		static readonly int screenSpaceID = Shader.PropertyToID("useScreenSpace");
-		readonly List<uint> allArgs = new();
 
 		// Other stuff
 		protected readonly Pool<DrawMaterial> materialPool;
 		protected readonly Mesh mesh;
 		protected readonly Shader shader;
-
-		protected ComputeBuffer argsBuf;
 
 		// State
 		protected int groupIndex;
@@ -30,6 +27,10 @@ namespace Seb.Vis.Internal
 
 		// Buffers
 		protected ComputeBuffer instanceBuf;
+
+		// WebGL-compatible: store counts per layer instead of args buffer
+		private List<int> layerCounts = new();
+		private List<int> layerStartIndices = new();
 
 		public InstancedDrawer(Mesh mesh, Shader shader)
 		{
@@ -43,87 +44,92 @@ namespace Seb.Vis.Internal
 			materialPool.ReturnAll();
 			groupIndex = 0;
 			hasSetDataThisFrame = false;
+			layerCounts.Clear();
+			layerStartIndices.Clear();
 		}
 
 		protected override void DrawLayer(CommandBuffer cmd, int startIndex, int count, Draw.LayerInfo layerInfo)
 		{
+			if (allDrawData == null || allDrawData.Count == 0) return;
+
 			if (!hasSetDataThisFrame)
 			{
 				CreateStructuredBuffer(ref instanceBuf, allDrawData);
-				InitArgs(layerSizes);
 				hasSetDataThisFrame = true;
 			}
 
-			int argsByteOffset = sizeof(uint) * 5 * groupIndex;
+			if (count <= 0)
+			{
+				groupIndex++;
+				return;
+			}
 
 			Material mat = materialPool.GetNextAvailableOrCreate().material;
 			mat.SetBuffer(instanceDataID, instanceBuf);
 			mat.SetInt(instanceOffsetID, startIndex);
-
 			mat.SetVector(transformOffsetID, layerInfo.offset);
 			mat.SetFloat(transformScaleID, layerInfo.scale);
 			mat.SetInt(screenSpaceID, layerInfo.useScreenSpace ? 1 : 0);
 
-			cmd.DrawMeshInstancedIndirect(mesh, 0, mat, 0, argsBuf, argsByteOffset);
+			// WebGL-compatible: use DrawMeshInstanced with dummy matrices
+			// The actual instance data is passed via the compute buffer above;
+			// we just need (count) draw calls — matrices are ignored by the shader.
+			const int maxPerBatch = 1023; // Unity's DrawMeshInstanced limit
+			int remaining = count;
+			int offset = 0;
+
+			// Pre-build a reusable identity matrix array
+			Matrix4x4[] matrices = GetMatrices(Mathf.Min(remaining, maxPerBatch));
+
+			while (remaining > 0)
+			{
+				int batchCount = Mathf.Min(remaining, maxPerBatch);
+				if (batchCount != matrices.Length)
+					matrices = GetMatrices(batchCount);
+
+				// Adjust the instance offset for this batch inside the shader
+				mat.SetInt(instanceOffsetID, startIndex + offset);
+				cmd.DrawMeshInstanced(mesh, 0, mat, 0, matrices, batchCount);
+
+				remaining -= batchCount;
+				offset += batchCount;
+			}
 
 			groupIndex++;
+		}
+
+		// Returns an array of identity matrices of the requested size (cached to avoid GC pressure)
+		static readonly Dictionary<int, Matrix4x4[]> matrixCache = new();
+		static Matrix4x4[] GetMatrices(int count)
+		{
+			if (!matrixCache.TryGetValue(count, out Matrix4x4[] arr))
+			{
+				arr = new Matrix4x4[count];
+				for (int i = 0; i < count; i++)
+					arr[i] = Matrix4x4.identity;
+				matrixCache[count] = arr;
+			}
+			return arr;
 		}
 
 		public override void Release()
 		{
 			base.Release();
 			ReleaseBuffer(instanceBuf);
-			ReleaseBuffer(argsBuf);
 
 			materialPool.ReturnAll();
 			while (materialPool.HasAvailable())
 			{
 				Material mat = materialPool.PurgeNextAvailable().material;
 				if (Application.isPlaying) Object.Destroy(mat);
-				else Object.DestroyImmediate(mat); //
-			}
-		}
-
-		protected void InitArgs(List<uint> counts)
-		{
-			allArgs.Clear();
-			for (int i = 0; i < counts.Count; i++)
-			{
-				if (counts[i] == 0) continue;
-				const int subMeshIndex = 0;
-				allArgs.Add(mesh.GetIndexCount(subMeshIndex));
-				allArgs.Add(counts[i]);
-				allArgs.Add(mesh.GetIndexStart(subMeshIndex));
-				allArgs.Add(mesh.GetBaseVertex(subMeshIndex));
-				// instance offset (NOTE: this apparently behaves inconsistently across different platforms
-				// (i.e. not guaranteed to affect the instanceID in shader), so is best to provide an offset value manually via SetInt
-				allArgs.Add(0);
-			}
-
-			CreateEmptyArgsBuffer(ref argsBuf, counts.Count);
-			argsBuf.SetData(allArgs);
-		}
-
-		static void CreateEmptyArgsBuffer(ref ComputeBuffer argsBuffer, int numInstances)
-		{
-			const int stride = sizeof(uint);
-			const int numArgsPerInstance = 5;
-			int argCount = numInstances * numArgsPerInstance;
-
-			bool createNewBuffer = argsBuffer == null || !argsBuffer.IsValid() || argsBuffer.count != argCount || argsBuffer.stride != stride;
-			if (createNewBuffer)
-			{
-				if (argsBuffer != null)
-				{
-					argsBuffer.Release();
-				}
-
-				argsBuffer = new ComputeBuffer(argCount, stride, ComputeBufferType.IndirectArguments);
+				else Object.DestroyImmediate(mat);
 			}
 		}
 
 		static void CreateStructuredBuffer(ref ComputeBuffer buffer, List<T> data)
 		{
+			if (data == null || data.Count == 0) return;
+
 			int stride = GetStride();
 			bool createNewBuffer = buffer == null || !buffer.IsValid() || buffer.count != data.Count || buffer.stride != stride;
 			if (createNewBuffer)
@@ -131,7 +137,6 @@ namespace Seb.Vis.Internal
 				ReleaseBuffer(buffer);
 				buffer = new ComputeBuffer(data.Count, stride);
 			}
-
 			buffer.SetData(data);
 		}
 
@@ -154,6 +159,7 @@ namespace Seb.Vis.Internal
 			public DrawMaterial(Shader shader)
 			{
 				material = new Material(shader);
+				material.enableInstancing = true;
 			}
 		}
 	}
