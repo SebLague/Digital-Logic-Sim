@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using DLS.Description;
 
 namespace DLS.Simulation
@@ -8,10 +9,36 @@ namespace DLS.Simulation
 	{
 		public readonly ChipType ChipType;
 		public readonly int ID;
+		internal Definition Template;
+		internal Region Region;
+		internal int Entry, Exit;
+		internal int LastReadAddress = -1;
+		internal long PulseDue = -1;
+		internal int CreationIndex;
+		int nextIndex;
+		public void Restart()
+		{
+			numInputsReady = 0;
+			Region = null;
+			LastReadAddress = -1;
+			PulseDue = -1;
+			foreach (var p in InputPins) p.Reset(ID == -1);
+			foreach (var p in OutputPins) p.Reset(false);
+			if (ChipType == ChipType.dev_Ram_8Bit)
+			{
+				Span<byte> bytes = stackalloc byte[4];
+				for (int i=0;i<256;i++) { Simulator.rng.NextBytes(bytes); InternalState[i] = BitConverter.ToUInt32(bytes); }
+				InternalState[256] = 0;
+			}
+			if (ChipType is ChipType.DisplayRGB or ChipType.DisplayDot) Array.Clear(InternalState,0,InternalState.Length);
+			if (ChipType == ChipType.Pulse) Array.Clear(InternalState,1,InternalState.Length-1);
+			Array.Sort(SubChips, (a,b)=>a.CreationIndex.CompareTo(b.CreationIndex));
+			foreach (var child in SubChips) child.Restart();
+		}
 
 		// Some builtin chips, such as RAM, require an internal state for memory
 		// (can also be used for other arbitrary chip-specific data)
-		public readonly uint[] InternalState = Array.Empty<uint>();
+		public uint[] InternalState { get; private set; } = Array.Empty<uint>();
 		public readonly bool IsBuiltin;
 		public SimPin[] InputPins = Array.Empty<SimPin>();
 		public int numConnectedInputs;
@@ -29,6 +56,7 @@ namespace DLS.Simulation
 		public SimChip(ChipDescription desc, int id, uint[] internalState, SimChip[] subChips)
 		{
 			SubChips = subChips;
+			foreach (var child in SubChips) child.CreationIndex = nextIndex++;
 			ID = id;
 			ChipType = desc.ChipType;
 			IsBuiltin = ChipType != ChipType.Custom;
@@ -80,12 +108,22 @@ namespace DLS.Simulation
 			// Load in serialized persistent state (rom data, etc.)
 			else if (internalState is { Length: > 0 })
 			{
-				InternalState = new uint[internalState.Length];
-				UpdateInternalState(internalState);
+				InternalState = (uint[])internalState.Clone();
 			}
 		}
 
-		public void UpdateInternalState(uint[] source) => Array.Copy(source, InternalState, InternalState.Length);
+		internal void ShareRom(uint[] image) => InternalState = image;
+
+		public void UpdateInternalState(uint[] source)
+		{
+			if (ChipType == ChipType.Rom_256x16)
+			{
+				if (source.Length != 256) throw new ArgumentException("ROM requires 256 words.");
+				InternalState = (uint[])source.Clone();
+			}
+			else Array.Copy(source, InternalState, source.Length);
+			LastReadAddress = -1;
+		}
 
 
 		public void Sim_PropagateInputs()
@@ -112,18 +150,28 @@ namespace DLS.Simulation
 
 		public bool Sim_IsReady() => numInputsReady == numConnectedInputs;
 		
+		Dictionary<int, SimChip> childMap;
+		Dictionary<(int owner,int id), SimPin> pinMap;
+
+		internal void IndexView()
+		{
+			if (pinMap != null) return;
+			childMap = new Dictionary<int,SimChip>();
+			pinMap = new Dictionary<(int,int),SimPin>();
+			foreach (var p in InputPins) pinMap[(p.ID,0)]=p;
+			foreach (var p in OutputPins) pinMap[(p.ID,0)]=p;
+			foreach (var c in SubChips)
+			{
+				childMap.Add(c.ID,c);
+				foreach (var p in c.InputPins) pinMap[(c.ID,p.ID)]=p;
+				foreach (var p in c.OutputPins) pinMap[(c.ID,p.ID)]=p;
+			}
+		}
+
 		public (bool success, SimChip chip) TryGetSubChipFromID(int id)
 		{
-			// Todo: address possible errors if accessing from main thread while being modified on sim thread?
-			foreach (SimChip s in SubChips)
-			{
-				if (s?.ID == id)
-				{
-					return (true, s);
-				}
-			}
-
-			return (false, null);
+			IndexView();
+			return (childMap.TryGetValue(id,out var c), c);
 		}
 
 		public SimChip GetSubChipFromID(int id)
@@ -167,45 +215,22 @@ namespace DLS.Simulation
 
 		public SimPin GetSimPinFromAddress(PinAddress address)
 		{
-			// Todo: address possible errors if accessing from main thread while being modified on sim thread?
-			foreach (SimChip s in SubChips)
-			{
-				if (s.ID == address.PinOwnerID)
-				{
-					foreach (SimPin pin in s.InputPins)
-					{
-						if (pin.ID == address.PinID) return pin;
-					}
-
-					foreach (SimPin pin in s.OutputPins)
-					{
-						if (pin.ID == address.PinID) return pin;
-					}
-				}
-			}
-
-			foreach (SimPin pin in InputPins)
-			{
-				if (pin.ID == address.PinOwnerID) return pin;
-			}
-
-			foreach (SimPin pin in OutputPins)
-			{
-				if (pin.ID == address.PinOwnerID) return pin;
-			}
-
-			throw new Exception("Failed to find pin with address: " + address.PinID + ", " + address.PinOwnerID);
+			if (pinMap!=null && pinMap.TryGetValue((address.PinOwnerID,address.PinID),out var pin)) return pin;
+			return GetSimPinFromAddressWithChip(address).pin;
 		}
-
 
 		public void RemoveSubChip(int id)
 		{
+			pinMap=null;
+			childMap=null;
 			SubChips = SubChips.Where(s => s.ID != id).ToArray();
 		}
 
 
 		public void AddPin(SimPin pin, bool isInput)
 		{
+			pinMap=null;
+			childMap=null;
 			if (isInput)
 			{
 				Array.Resize(ref InputPins, InputPins.Length + 1);
@@ -218,17 +243,22 @@ namespace DLS.Simulation
 			}
 		}
 
-		static SimPin CreateSimPinFromDescription(PinDescription desc, bool isInput, SimChip parent) => new(desc.ID, isInput, parent);
+		static SimPin CreateSimPinFromDescription(PinDescription desc, bool isInput, SimChip parent) => new(desc.ID, isInput, parent, (int)desc.BitCount);
 
 		public void RemovePin(int removePinID)
 		{
+			pinMap=null;
+			childMap=null;
 			InputPins = InputPins.Where(p => p.ID != removePinID).ToArray();
 			OutputPins = OutputPins.Where(p => p.ID != removePinID).ToArray();
 		}
 
 		public void AddSubChip(SimChip subChip)
 		{
+			pinMap=null;
+			childMap=null;
 			Array.Resize(ref SubChips, SubChips.Length + 1);
+			subChip.CreationIndex = nextIndex++;
 			SubChips[^1] = subChip;
 		}
 

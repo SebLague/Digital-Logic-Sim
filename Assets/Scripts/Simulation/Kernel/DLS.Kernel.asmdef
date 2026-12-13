@@ -1,0 +1,5 @@
+{
+  "name": "DLS.Kernel",
+  "references": ["Unity.Burst", "Unity.Collections", "Unity.Mathematics"],
+  "allowUnsafeCode": true
+}

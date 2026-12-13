@@ -1,0 +1,63 @@
+{
+  "kind": "LUT",
+  "schemaVersion": 2,
+  "compilerVersion": 3,
+  "semanticsVersion": 4,
+  "chipName": "XOR",
+  "sourceHash": "8044d151df8a58eea5babeaedfe2e1d2e32157e3fec5fbc52c1721f0ffd34b58",
+  "dependencies": [
+    {
+      "instanceID": 366730522,
+      "name": "NAND",
+      "childGraphHash": "b63204538298b3eea56e51f37753b50829f5c41313e67b4860029f636ba29030"
+    },
+    {
+      "instanceID": 277097586,
+      "name": "OR",
+      "childGraphHash": "74a8a8d2fde871c8d74faa89798cb12e753af8be852641a52276fdb765aec752"
+    },
+    {
+      "instanceID": 252315131,
+      "name": "AND",
+      "childGraphHash": "582a9c99ccb6f261b67820500e8eb209696922e5a1db453b34eb8fafddb51888"
+    }
+  ],
+  "graphHash": "fc5fa904965206bf0ae7870f97f84c892a1fe9cd2eb76144a2971f0cde92c5e8",
+  "optionsHash": "26eec9d835f20fac8a1be88803e7d1c360dd7c351074d570d1480425d9c92644",
+  "artifactKey": "c413d34233d07c24787de77080cce923c173b3a12209e59573f9e4e9a2de5f7d",
+  "ports": [
+    {
+      "id": 2008317865,
+      "input": true,
+      "width": 1
+    },
+    {
+      "id": 2129479289,
+      "input": true,
+      "width": 1
+    },
+    {
+      "id": 977613743,
+      "input": false,
+      "width": 1
+    }
+  ],
+  "payload": {
+    "inputBits": 2,
+    "outputBits": 1,
+    "rowCount": 4,
+    "delayTicks": 1,
+    "historyTicks": 1,
+    "encoding": "lsb0",
+    "directOp": "XOR",
+    "snapshotStrategy": "basic",
+    "zPolicy": "data",
+    "fallbackRef": "fc5fa904965206bf0ae7870f97f84c892a1fe9cd2eb76144a2971f0cde92c5e8",
+    "replayRef": "fc5fa904965206bf0ae7870f97f84c892a1fe9cd2eb76144a2971f0cde92c5e8",
+    "values": "Bg==",
+    "zMasks": null,
+    "startupEvents": null,
+    "outputDelays": null
+  },
+  "payloadHash": "c743b81b5b1dbdb5893b33f97360c8810f7623d1ff048e48b6f606efe8be1e9c"
+}

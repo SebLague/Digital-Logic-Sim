@@ -1,0 +1,58 @@
+{
+  "kind": "LUT",
+  "schemaVersion": 2,
+  "compilerVersion": 3,
+  "semanticsVersion": 4,
+  "chipName": "AND",
+  "sourceHash": "8c83f4bb883bc46304eabca73406f90c4a7999713f769e9c2229f1cb8e7e1a5f",
+  "dependencies": [
+    {
+      "instanceID": 910879205,
+      "name": "NAND",
+      "childGraphHash": "b63204538298b3eea56e51f37753b50829f5c41313e67b4860029f636ba29030"
+    },
+    {
+      "instanceID": 1120748047,
+      "name": "NAND",
+      "childGraphHash": "b63204538298b3eea56e51f37753b50829f5c41313e67b4860029f636ba29030"
+    }
+  ],
+  "graphHash": "582a9c99ccb6f261b67820500e8eb209696922e5a1db453b34eb8fafddb51888",
+  "optionsHash": "26eec9d835f20fac8a1be88803e7d1c360dd7c351074d570d1480425d9c92644",
+  "artifactKey": "52f51925163fa29ceeacc95e49a3904052290ccc4e21ca3e98621b1134591021",
+  "ports": [
+    {
+      "id": 436332053,
+      "input": true,
+      "width": 1
+    },
+    {
+      "id": 123456040,
+      "input": true,
+      "width": 1
+    },
+    {
+      "id": 1580367471,
+      "input": false,
+      "width": 1
+    }
+  ],
+  "payload": {
+    "inputBits": 2,
+    "outputBits": 1,
+    "rowCount": 4,
+    "delayTicks": 1,
+    "historyTicks": 1,
+    "encoding": "lsb0",
+    "directOp": "AND",
+    "snapshotStrategy": "basic",
+    "zPolicy": "data",
+    "fallbackRef": "582a9c99ccb6f261b67820500e8eb209696922e5a1db453b34eb8fafddb51888",
+    "replayRef": "582a9c99ccb6f261b67820500e8eb209696922e5a1db453b34eb8fafddb51888",
+    "values": "CA==",
+    "zMasks": null,
+    "startupEvents": null,
+    "outputDelays": null
+  },
+  "payloadHash": "0b96346f2d084c4f0f1a9f105302e6a895621752e47fa45ea62b95f15787f8f9"
+}

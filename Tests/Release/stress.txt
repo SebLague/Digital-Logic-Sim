@@ -1,0 +1,7 @@
+T10a calendar, partial / full / tail / deferred OK
+T04/T11 direct wire, three NOT, 10000 idle ticks OK
+T05/T14a simultaneous delayed outputs 1/2/3, Z and long hold OK
+T14 deletion preserves unrelated DevRAM and RNG OK
+T06 fanout 10000, two wires each, one execution per target OK
+T11/T14 PULSE expiry, ignored repeated edge, ROM copy on write OK
+T04/T08 AND in 100 wrappers, parent invalidation, independent reuse OK

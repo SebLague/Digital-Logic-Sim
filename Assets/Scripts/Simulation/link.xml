@@ -1,0 +1,12 @@
+<linker>
+  <!-- Newtonsoft accesses the cache DTOs and the compiler's anonymous hash records by reflection. -->
+  <assembly fullname="DLS">
+    <type fullname="&lt;&gt;f__AnonymousType*" preserve="all" />
+    <type fullname="DLS.Simulation.TruthTable" preserve="all" />
+    <type fullname="DLS.Simulation.SimulationRandom" preserve="all" />
+  </assembly>
+  <assembly fullname="DLS.Kernel">
+    <type fullname="DLS.Kernel.Tree64Layout" preserve="all" />
+    <type fullname="DLS.Kernel.Instruction" preserve="all" />
+  </assembly>
+</linker>

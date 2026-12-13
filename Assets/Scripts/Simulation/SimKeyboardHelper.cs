@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Seb.Helpers;
 using UnityEngine;
 
@@ -17,43 +16,19 @@ namespace DLS.Simulation
 			KeyCode.Alpha5, KeyCode.Alpha6, KeyCode.Alpha7, KeyCode.Alpha8, KeyCode.Alpha9
 		};
 
-		static readonly HashSet<char> KeyLookup = new();
-		static bool HasAnyInput;
+		internal static ulong Keys;
+		static ulong Bit(char key) => key is >= 'A' and <= 'Z' ? 1UL << (key-'A') :
+			key is >= '0' and <= '9' ? 1UL << (26+key-'0') : 0;
 
-		// Call from Main Thread
 		public static void RefreshInputState()
 		{
-			lock (KeyLookup)
-			{
-				KeyLookup.Clear();
-				HasAnyInput = false;
-
-				if (!InputHelper.AnyKeyOrMouseHeldThisFrame) return; // early exit if no key held
-				if (InputHelper.CtrlIsHeld || InputHelper.ShiftIsHeld || InputHelper.AltIsHeld) return; // don't trigger key chips if modifier is held
-
+			ulong held = 0;
+			if (InputHelper.AnyKeyOrMouseHeldThisFrame && !InputHelper.CtrlIsHeld && !InputHelper.ShiftIsHeld && !InputHelper.AltIsHeld)
 				foreach (KeyCode key in ValidInputKeys)
-				{
-					if (InputHelper.IsKeyHeld(key))
-					{
-						char keyChar = char.ToUpper((char)key);
-						KeyLookup.Add(keyChar);
-						HasAnyInput = true;
-					}
-				}
-			}
+					if (InputHelper.IsKeyHeld(key)) held |= Bit(char.ToUpperInvariant((char)key));
+			Keys = held;
 		}
 
-		// Call from Sim Thread
-		public static bool KeyIsHeld(char key)
-		{
-			bool isHeld;
-
-			lock (KeyLookup)
-			{
-				isHeld = HasAnyInput && KeyLookup.Contains(key);
-			}
-
-			return isHeld;
-		}
+		public static bool KeyIsHeld(char key) => (Keys & Bit(key)) != 0;
 	}
 }

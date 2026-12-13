@@ -4,6 +4,9 @@ using Newtonsoft.Json;
 
 namespace DLS.Description
 {
+	public enum PropagationModel { SimpleDLS, Snapshot }
+	public enum SimulationPace { RealTime, Unlimited, Deterministic }
+
 	public struct ProjectDescription
 	{
 		public string ProjectName;
@@ -19,6 +22,13 @@ namespace DLS.Description
 		public int Prefs_Snapping;
 		public int Prefs_StraightWires;
 		public bool Prefs_SimPaused;
+		public PropagationModel Propagation;
+		public SimulationPace Pace;
+		public bool ExperimentalPack64;
+		[System.ComponentModel.DefaultValue(1), JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate)]
+		public int DeterministicSeed;
+		[System.ComponentModel.DefaultValue(1), JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate)]
+		public int RequestedSteps;
 		public int Prefs_SimTargetStepsPerSecond;
 		public int Prefs_SimStepsPerClockTick;
 

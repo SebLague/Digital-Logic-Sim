@@ -1,0 +1,1 @@
+allocationCounter=False Stopwatch ticks between adjacent reads mean=0.2356 p50=0 p95=1 p99=1

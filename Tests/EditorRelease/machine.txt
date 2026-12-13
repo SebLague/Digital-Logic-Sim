@@ -1,0 +1,1 @@
+6000.3.22f1 WindowsEditor AMD Ryzen 7 7700X 8-Core Processor  Windows 10  (10.0.19045) 64bit Stopwatch=10000000 seed=1 clock=4

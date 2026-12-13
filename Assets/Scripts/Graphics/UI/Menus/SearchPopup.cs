@@ -91,7 +91,9 @@ namespace DLS.Graphics
 
 				// Draw chip name (drawn as non-interactive button)
 				ButtonTheme nameTheme = ActiveUITheme.ChipLibraryChipToggleOn;
-				UI.Button(chipName, nameTheme, topLeft, new Vector2(nameWidth, ButtonHeight), true, false, false, Anchor.TopLeft, true, 1, true);
+				string label = Project.ActiveProject.chipLibrary.GetChipDescription(chipName).ChipType == ChipType.dev_Ram_8Bit
+					? chipName + " (for tests)" : chipName;
+				UI.Button(label, nameTheme, topLeft, new Vector2(nameWidth, ButtonHeight), true, false, false, Anchor.TopLeft, true, 1, true);
 
 				// Draw buttons
 				Vector2 buttonsTopLeft = topLeft + Vector2.right * (nameWidth + DefaultButtonSpacing);
@@ -150,6 +152,9 @@ namespace DLS.Graphics
 			HashSet<string> contains = new(allChipNames.Where(s => s.Contains(searchString, ChipDescription.NameComparison)));
 			// Todo: fuzzy search?
 
+			string ram = ChipTypeHelper.GetName(ChipType.dev_Ram_8Bit);
+			if ("DevRAM".StartsWith(searchString, ChipDescription.NameComparison) && Project.ActiveProject.chipLibrary.IsBuiltinChip(ram))
+				startsWith.Add(ram);
 			startsWith_Lenient.ExceptWith(startsWith);
 			contains.ExceptWith(startsWith);
 			contains.ExceptWith(startsWith_Lenient);

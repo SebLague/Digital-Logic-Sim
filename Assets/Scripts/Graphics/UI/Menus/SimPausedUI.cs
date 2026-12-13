@@ -9,7 +9,7 @@ namespace DLS.Graphics
 {
 	public static class SimPausedUI
 	{
-		static int stepCountPrev;
+		static long stepCountPrev;
 		static string stepString;
 		
 		public static void DrawPausedBanner()

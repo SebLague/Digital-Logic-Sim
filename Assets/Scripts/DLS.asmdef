@@ -2,6 +2,7 @@
   "name": "DLS",
   "rootNamespace": "",
   "references": [
+    "DLS.Kernel",
     "GUID:d4f8eab5cdd4a544c9923829818c11c0",
     "GUID:2b65bcfb6aad3f1459e94b356ff58293"
   ],

@@ -1,11 +1,15 @@
 using System.Collections.Generic;
 using System.Linq;
 using DLS.Description;
+using DLS.Simulation;
 
 namespace DLS.Game
 {
 	public class ChipLibrary
 	{
+		internal DefinitionCompiler Compiler { get; private set; }
+		internal string CacheDirectory;
+		internal void InvalidatePlans() => Compiler = new DefinitionCompiler(this, CacheDirectory);
 		public readonly List<ChipDescription> allChips = new();
 
 		readonly HashSet<string> builtinChipNames = new(ChipDescription.NameComparer);
@@ -19,7 +23,7 @@ namespace DLS.Game
 			foreach (ChipDescription chip in builtinChips)
 			{
 				// Bus terminus chip should not be shown to the user (it is created automatically upon placement of a bus start point)
-				bool hidden = ChipTypeHelper.IsBusTerminusType(chip.ChipType) || chip.ChipType == ChipType.dev_Ram_8Bit;
+				bool hidden = ChipTypeHelper.IsBusTerminusType(chip.ChipType);
 
 				AddChipToLibrary(chip, hidden);
 				builtinChipNames.Add(chip.Name);
@@ -36,6 +40,7 @@ namespace DLS.Game
 
 		void RebuildChipDescriptionLookup()
 		{
+			if (Compiler == null) InvalidatePlans();
 			descriptionFromNameLookup.Clear();
 			foreach (ChipDescription desc in allChips)
 			{
@@ -59,12 +64,14 @@ namespace DLS.Game
 
 		public void RemoveChip(string chipName)
 		{
+			Compiler.Invalidate(chipName);
 			allChips.RemoveAll(c => c.NameMatch(chipName));
 			RebuildChipDescriptionLookup();
 		}
 
 		public void NotifyChipSaved(ChipDescription description)
 		{
+			Compiler.Invalidate(description.Name);
 			// Replace chip description if already exists
 			bool foundChip = false;
 
@@ -86,6 +93,8 @@ namespace DLS.Game
 
 		public void NotifyChipRenamed(ChipDescription description, string nameOld)
 		{
+			Compiler.Invalidate(nameOld);
+			Compiler.Invalidate(description.Name);
 			// Replace chip description
 			for (int i = 0; i < allChips.Count; i++)
 			{

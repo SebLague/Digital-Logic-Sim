@@ -1,0 +1,8 @@
+# Generated during each run. Compact, validated samples are kept in Examples.
+*/cache/
+*/scratch/
+*/build.log
+*/player.log
+*/profile.log
+*/profile-build.log
+__pycache__/

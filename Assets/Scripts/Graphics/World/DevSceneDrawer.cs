@@ -169,9 +169,7 @@ namespace DLS.Graphics
 					// Draw displays
 					if (element is SubChipInstance subchip)
 					{
-						// Get sim representation of this subchip (note: if the subchip has not yet been placed, this will be null)
-						SimChip sim = chip.SimChip.TryGetSubChipFromID(subchip.ID).chip;
-						DrawSubchipDisplays(subchip, sim);
+						DrawSubchipDisplays(subchip, published: true);
 					}
 
 					if (element.IsSelected)
@@ -336,7 +334,7 @@ namespace DLS.Graphics
 			}
 		}
 
-		public static void DrawSubchipDisplays(SubChipInstance subchip, SimChip sim = null, bool outOfBoundsDisplay = false)
+		public static void DrawSubchipDisplays(SubChipInstance subchip, bool published = false, bool outOfBoundsDisplay = false)
 		{
 			Bounds2D subchipMask = Bounds2D.CreateFromCentreAndSize(subchip.Position, subchip.Size);
 
@@ -348,7 +346,7 @@ namespace DLS.Graphics
 				for (int i = 0; i < subchip.Displays.Count; i++)
 				{
 					DisplayInstance display = subchip.Displays[i];
-					Bounds2D bounds = DrawDisplayWithBackground(display, subchip.Position, subchip, sim);
+					Bounds2D bounds = DrawDisplayWithBackground(display, subchip.Position, subchip, published);
 					if (outOfBoundsDisplay) allBounds[i] = bounds;
 				}
 			}
@@ -366,7 +364,7 @@ namespace DLS.Graphics
 			}
 		}
 
-		public static Bounds2D DrawDisplayWithBackground(DisplayInstance display, Vector2 pos, SubChipInstance rootChip, SimChip sim = null)
+		public static Bounds2D DrawDisplayWithBackground(DisplayInstance display, Vector2 pos, SubChipInstance rootChip, bool published = false)
 		{
 			Color borderCol = GetChipDisplayBorderCol(rootChip.Description.Colour);
 
@@ -374,7 +372,7 @@ namespace DLS.Graphics
 			Draw.ID displayBackingID = Draw.ReserveQuad();
 
 
-			Bounds2D bounds = DrawDisplay(display, pos, 1, rootChip, sim);
+			Bounds2D bounds = DrawDisplay(display, pos, 1, rootChip, published);
 
 			// Border colour around display
 			Draw.ModifyQuad(displayBorderID, bounds.Centre, bounds.Size + Vector2.one * 0.03f, borderCol);
@@ -384,7 +382,7 @@ namespace DLS.Graphics
 			return bounds;
 		}
 
-		public static Bounds2D DrawDisplay(DisplayInstance display, Vector2 posParent, float parentScale, SubChipInstance rootChip, SimChip sim = null)
+		public static Bounds2D DrawDisplay(DisplayInstance display, Vector2 posParent, float parentScale, SubChipInstance rootChip, bool published = false)
 		{
 			Bounds2D bounds = Bounds2D.CreateEmpty();
 
@@ -392,13 +390,13 @@ namespace DLS.Graphics
 			Vector2 posWorld = posParent + posLocal * parentScale;
 			float scaleWorld = display.Desc.Scale * parentScale;
 
+			SimChip sim = published ? display.Published : null;
 			if (display.DisplayType is ChipType.Custom)
 			{
-				sim = sim?.GetSubChipFromID(display.Desc.SubChipID);
 
 				foreach (DisplayInstance child in display.ChildDisplays)
 				{
-					Bounds2D childBounds = DrawDisplay(child, posWorld, scaleWorld, rootChip, sim);
+					Bounds2D childBounds = DrawDisplay(child, posWorld, scaleWorld, rootChip, published);
 					bounds = Bounds2D.Grow(bounds, childBounds);
 				}
 			}

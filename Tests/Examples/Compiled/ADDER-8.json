@@ -1,0 +1,400 @@
+{
+  "kind": "Compiled",
+  "schemaVersion": 3,
+  "compilerVersion": 5,
+  "semanticsVersion": 4,
+  "chipName": "ADDER-8",
+  "sourceHash": "d93a0a0a14ed0b78cd92c09ff899d465ae5f73f4c772e359ffced2a6c6475e1e",
+  "dependencies": [
+    {
+      "instanceID": 305140686,
+      "name": "ADDER-4",
+      "childGraphHash": "08c77843a2064e0be153f6bb4e69459ed882adeeadbc15425e805c62ce4c3d23"
+    },
+    {
+      "instanceID": 1221915178,
+      "name": "8-4BIT",
+      "childGraphHash": "1ff81b45d916b9c1de43de893cc9550e93883b725f6eb8a2ed86205091057a2e"
+    },
+    {
+      "instanceID": 1849231948,
+      "name": "8-4BIT",
+      "childGraphHash": "1ff81b45d916b9c1de43de893cc9550e93883b725f6eb8a2ed86205091057a2e"
+    },
+    {
+      "instanceID": 536193666,
+      "name": "4-8BIT",
+      "childGraphHash": "341cca594a60c2b1b11e99406bce95a29bdd99544092a06ec4075d839479736f"
+    },
+    {
+      "instanceID": 776611734,
+      "name": "ADDER-4",
+      "childGraphHash": "08c77843a2064e0be153f6bb4e69459ed882adeeadbc15425e805c62ce4c3d23"
+    }
+  ],
+  "graphHash": "f751292d271b9f2b5498b784114d7106d1b58495a34d8ca72842281edf9eecfb",
+  "optionsHash": "e8a455d66e6f6bfccbc7010f67f802c6cfa75be67336e20b7965ef67e1bbc00d",
+  "artifactKey": "46752b0a81fafa9a6e9e260d100a2e36e95e69ae27032e3f8e0be27b19a34ffb",
+  "ports": [
+    {
+      "id": 1729060963,
+      "input": true,
+      "width": 8
+    },
+    {
+      "id": 751222821,
+      "input": true,
+      "width": 8
+    },
+    {
+      "id": 833981293,
+      "input": true,
+      "width": 1
+    },
+    {
+      "id": 749386852,
+      "input": false,
+      "width": 8
+    }
+  ],
+  "payload": {
+    "variants": [
+      {
+        "model": 0,
+        "strategy": "dag"
+      },
+      {
+        "model": 1,
+        "strategy": "flat"
+      }
+    ],
+    "instructions": [
+      {
+        "op": 0,
+        "instanceID": 305140686,
+        "rank": 0
+      },
+      {
+        "op": 15,
+        "instanceID": 1221915178,
+        "rank": 1
+      },
+      {
+        "op": 15,
+        "instanceID": 1849231948,
+        "rank": 2
+      },
+      {
+        "op": 13,
+        "instanceID": 536193666,
+        "rank": 3
+      },
+      {
+        "op": 0,
+        "instanceID": 776611734,
+        "rank": 4
+      }
+    ],
+    "routes": [
+      [
+        0,
+        9
+      ],
+      [
+        1,
+        12
+      ],
+      [
+        14,
+        5
+      ],
+      [
+        11,
+        4
+      ],
+      [
+        17,
+        3
+      ],
+      [
+        8,
+        16
+      ],
+      [
+        2,
+        6
+      ],
+      [
+        10,
+        18
+      ],
+      [
+        13,
+        19
+      ],
+      [
+        22,
+        15
+      ],
+      [
+        7,
+        20
+      ]
+    ],
+    "levels": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "regions": [
+      1,
+      2,
+      0,
+      4,
+      3
+    ],
+    "scc": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "tree64Layout": {
+      "Count": 5,
+      "Size": 1,
+      "Offsets": [
+        0
+      ],
+      "Lengths": [
+        1
+      ],
+      "Tails": [
+        31
+      ]
+    },
+    "targetOffsets": [
+      0,
+      1,
+      2,
+      3,
+      3,
+      3,
+      3,
+      3,
+      4,
+      5,
+      5,
+      6,
+      7,
+      7,
+      8,
+      9,
+      9,
+      9,
+      10,
+      10,
+      10,
+      10,
+      10,
+      11
+    ],
+    "targets": [
+      9,
+      12,
+      6,
+      20,
+      16,
+      18,
+      4,
+      19,
+      5,
+      3,
+      15
+    ],
+    "constants": [],
+    "operands": [
+      [
+        1729060963,
+        1729060963,
+        8,
+        1
+      ],
+      [
+        751222821,
+        751222821,
+        8,
+        1
+      ],
+      [
+        833981293,
+        833981293,
+        1,
+        1
+      ],
+      [
+        749386852,
+        749386852,
+        8,
+        0
+      ],
+      [
+        305140686,
+        1102331041,
+        4,
+        0
+      ],
+      [
+        305140686,
+        21685109,
+        4,
+        0
+      ],
+      [
+        305140686,
+        601345531,
+        1,
+        0
+      ],
+      [
+        305140686,
+        1319151723,
+        1,
+        1
+      ],
+      [
+        305140686,
+        146298398,
+        4,
+        1
+      ],
+      [
+        1221915178,
+        0,
+        8,
+        0
+      ],
+      [
+        1221915178,
+        1,
+        4,
+        1
+      ],
+      [
+        1221915178,
+        2,
+        4,
+        1
+      ],
+      [
+        1849231948,
+        0,
+        8,
+        0
+      ],
+      [
+        1849231948,
+        1,
+        4,
+        1
+      ],
+      [
+        1849231948,
+        2,
+        4,
+        1
+      ],
+      [
+        536193666,
+        0,
+        4,
+        0
+      ],
+      [
+        536193666,
+        1,
+        4,
+        0
+      ],
+      [
+        536193666,
+        2,
+        8,
+        1
+      ],
+      [
+        776611734,
+        1102331041,
+        4,
+        0
+      ],
+      [
+        776611734,
+        21685109,
+        4,
+        0
+      ],
+      [
+        776611734,
+        601345531,
+        1,
+        0
+      ],
+      [
+        776611734,
+        1319151723,
+        1,
+        1
+      ],
+      [
+        776611734,
+        146298398,
+        4,
+        1
+      ]
+    ],
+    "signalCount": 23,
+    "childRefs": [
+      "08c77843a2064e0be153f6bb4e69459ed882adeeadbc15425e805c62ce4c3d23",
+      "1ff81b45d916b9c1de43de893cc9550e93883b725f6eb8a2ed86205091057a2e",
+      "1ff81b45d916b9c1de43de893cc9550e93883b725f6eb8a2ed86205091057a2e",
+      "341cca594a60c2b1b11e99406bce95a29bdd99544092a06ec4075d839479736f",
+      "08c77843a2064e0be153f6bb4e69459ed882adeeadbc15425e805c62ce4c3d23"
+    ],
+    "lutRefs": [],
+    "stateLayout": [
+      2,
+      2,
+      2,
+      1,
+      2
+    ],
+    "pinMap": [
+      {
+        "id": 1729060963,
+        "input": true,
+        "width": 8
+      },
+      {
+        "id": 751222821,
+        "input": true,
+        "width": 8
+      },
+      {
+        "id": 833981293,
+        "input": true,
+        "width": 1
+      },
+      {
+        "id": 749386852,
+        "input": false,
+        "width": 8
+      }
+    ],
+    "packedGroups": [],
+    "laneRoutes": []
+  },
+  "payloadHash": "ef2f98dde896a9fc43c861100bdfb91dd8dbd7a165505a8e52a09e459e037e16"
+}

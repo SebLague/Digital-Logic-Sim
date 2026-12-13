@@ -1,0 +1,4 @@
+phase,ms,lut_hits,lut_builds,compiled_hits
+cold,62.6038,0,4,0
+warm,24.0526,4,0,4
+damaged,11.1510,3,1,3

@@ -12,7 +12,7 @@ namespace DLS.Simulation
 		public SimPin[] ConnectedTargetPins = Array.Empty<SimPin>();
 
 		// Simulation frame index on which pin last received an input
-		public int lastUpdatedFrameIndex;
+		public long lastUpdatedFrameIndex = -1;
 
 		// Address of pin from where this pin last received its input
 		public int latestSourceID;
@@ -23,8 +23,21 @@ namespace DLS.Simulation
 		public int numInputConnections;
 		public int numInputsReceivedThisFrame;
 
-		public SimPin(int id, bool isInput, SimChip parentChip)
+		internal int Consumer, Resolver, Fanout;
+		internal bool Sent, DrivesConflict;
+		internal uint SentValue;
+		public readonly int Width;
+		internal void Reset(bool keep)
 		{
+			if (!keep) PinState.SetAllDisconnected(ref State);
+			latestSourceID = latestSourceParentChipID = -1;
+			lastUpdatedFrameIndex = -1;
+			numInputsReceivedThisFrame = 0;
+		}
+
+		public SimPin(int id, bool isInput, SimChip parentChip, int width = 1)
+		{
+			Width = width;
 			this.parentChip = parentChip;
 			this.isInput = isInput;
 			ID = id;
@@ -32,6 +45,24 @@ namespace DLS.Simulation
 			latestSourceParentChipID = -1;
 
 			PinState.SetAllDisconnected(ref State);
+		}
+
+		internal void Copy(SimPin source)
+		{
+			State = source.State;
+			latestSourceID = source.ID;
+			latestSourceParentChipID = source.parentChip.ID;
+		}
+
+		internal void Resolve(SimPin source, bool useUnion)
+		{
+			uint union = source.State | State;
+			uint both = source.State & State;
+			uint z = union >> 16;
+			uint value = (((useUnion ? union : both) & ~z) | (union & z)) & 0xffff;
+			uint result = value | (both & 0xffff0000);
+			if (result != State) Copy(source);
+			State = result;
 		}
 
 		public bool FirstBitHigh => PinState.FirstBitHigh(State);
@@ -46,7 +77,7 @@ namespace DLS.Simulation
 		}
 
 		// Called on sub-chip input pins, or chip dev-pins
-		void ReceiveInput(SimPin source)
+		internal void ReceiveInput(SimPin source, bool notify = true)
 		{
 			// If this is the first input of the frame, reset the received inputs counter to zero
 			if (lastUpdatedFrameIndex != Simulator.simulationFrame)
@@ -55,43 +86,13 @@ namespace DLS.Simulation
 				numInputsReceivedThisFrame = 0;
 			}
 
-			bool set;
-
-			if (numInputsReceivedThisFrame > 0)
-			{
-				// Has already received input this frame, so choose at random whether to accept conflicting input.
-				// Note: for multi-bit pins, this choice is made identically for all bits, rather than individually.
-				// Todo: maybe consider changing to per-bit in the future...)
-
-				uint OR = source.State | State;
-				uint AND = source.State & State;
-				ushort bitsNew = (ushort)(Simulator.RandomBool() ? OR : AND); // randomly accept or reject conflicting state
-
-				ushort mask = (ushort)(OR >> 16); // tristate flags
-				bitsNew = (ushort)((bitsNew & ~mask) | ((ushort)OR & mask)); // can always accept input for tristated bits
-
-				ushort tristateNew = (ushort)(AND >> 16);
-				uint stateNew = (uint)(bitsNew | (tristateNew << 16));
-				set = stateNew != State;
-				State = stateNew;
-			}
-			else
-			{
-				// First input source this frame, so accept it.
-				State = source.State;
-				set = true;
-			}
-
-			if (set)
-			{
-				latestSourceID = source.ID;
-				latestSourceParentChipID = source.parentChip.ID;
-			}
+			if (numInputsReceivedThisFrame == 0) Copy(source);
+			else Resolve(source, Simulator.RandomBool());
 
 			numInputsReceivedThisFrame++;
 
 			// If this is a sub-chip input pin, and has received all of its connections, notify the sub-chip that the input is ready
-			if (isInput && numInputsReceivedThisFrame == numInputConnections)
+			if (notify && isInput && numInputsReceivedThisFrame == numInputConnections)
 			{
 				parentChip.numInputsReady++;
 			}

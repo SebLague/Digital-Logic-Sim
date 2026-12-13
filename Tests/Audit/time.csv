@@ -1,0 +1,7 @@
+model,pace,paused_step,resume_ticks,remaining
+SimpleDLS,RealTime,1,318,0
+SimpleDLS,Unlimited,1,107264,0
+SimpleDLS,Deterministic,1,100000,0
+Snapshot,RealTime,1,640,0
+Snapshot,Unlimited,1,117248,0
+Snapshot,Deterministic,1,100000,0

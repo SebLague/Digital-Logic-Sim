@@ -24,6 +24,13 @@ namespace DLS.SaveSystem
 		{
 			ProjectDescription projectDescription = LoadProjectDescription(projectName);
 			ChipLibrary chipLibrary = LoadChipLibrary(projectDescription);
+			string ram = ChipTypeHelper.GetName(ChipType.dev_Ram_8Bit);
+			if (chipLibrary.IsBuiltinChip(ram))
+			{
+				var memory = projectDescription.ChipCollections.FirstOrDefault(c => c.Name == "MEMORY");
+				if (memory != null && memory.Chips.Contains(ChipTypeHelper.GetName(ChipType.Rom_256x16), ChipDescription.NameComparer)
+					&& !memory.Chips.Contains(ram, ChipDescription.NameComparer)) memory.Chips.Add(ram);
+			}
 			return new Project(projectDescription, chipLibrary);
 		}
 
@@ -94,7 +101,7 @@ namespace DLS.SaveSystem
 				string chipSaveString = File.ReadAllText(chipPath);
 
 				ChipDescription chipDesc = Serializer.DeserializeChipDescription(chipSaveString);
-				loadedChips[i] = chipDesc;
+				loadedChips[i] = chipDesc ?? throw new InvalidDataException("Invalid chip JSON: " + chipPath);
 				customChipNameHashset.Add(chipDesc.Name);
 			}
 

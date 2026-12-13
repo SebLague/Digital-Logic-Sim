@@ -30,20 +30,26 @@ namespace DLS.Game
 
 		public static void Update()
 		{
-			if (UIDrawer.ActiveMenu != UIDrawer.MenuType.MainMenu)
+			var project = ActiveProject;
+			if (project == null || UIDrawer.ActiveMenu == UIDrawer.MenuType.MainMenu)
 			{
-				CameraController.Update();
-				ActiveProject.Update();
-
-				InteractionState.ClearFrame();
-				WorldDrawer.DrawWorld(ActiveProject);
+				UIDrawer.Draw();
+				HandleGlobalInput();
+				return;
 			}
-
-			UIDrawer.Draw();
-
-			HandleGlobalInput();
+			CameraController.Update();
+			lock (project.Boundary) project.Update();
+			InteractionState.ClearFrame();
+			// The world reads only the pins and display buffers published above.
+			WorldDrawer.DrawWorld(project);
+			lock (project.Boundary)
+			{
+				UIDrawer.Draw();
+				HandleGlobalInput();
+				System.Threading.Monitor.PulseAll(project.Boundary);
+			}
+			project.JoinIfStopped();
 		}
-
 
 		public static void SaveAndApplyAppSettings(AppSettings newSettings)
 		{
@@ -68,8 +74,8 @@ namespace DLS.Game
 			else ActiveProject = CreateProject(projectName);
 
 			ActiveProject.LoadDevChipOrCreateNewIfDoesntExist(startupChipName);
-			ActiveProject.StartSimulation();
 			ActiveProject.audioState = audioState;
+			ActiveProject.StartSimulation();
 			UIDrawer.SetActiveMenu(UIDrawer.MenuType.None);
 		}
 
@@ -83,6 +89,8 @@ namespace DLS.Game
 				CreationTime = DateTime.Now,
 				Prefs_ChipPinNamesDisplayMode = PreferencesMenu.DisplayMode_OnHover,
 				Prefs_MainPinNamesDisplayMode = PreferencesMenu.DisplayMode_OnHover,
+				DeterministicSeed = 1,
+				RequestedSteps = 1,
 				Prefs_SimTargetStepsPerSecond = 1000,
 				Prefs_SimStepsPerClockTick = 250,
 				Prefs_SimPaused = false,

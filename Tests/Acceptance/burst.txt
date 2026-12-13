@@ -1,0 +1,1 @@
+Burst=True Live=0 Trees=0 Calendars=0

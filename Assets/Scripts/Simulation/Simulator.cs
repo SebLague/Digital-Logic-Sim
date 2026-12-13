@@ -3,17 +3,85 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using DLS.Description;
 using DLS.Game;
-using Random = System.Random;
+
 
 namespace DLS.Simulation
 {
 	public static class Simulator
 	{
-		public static readonly Random rng = new();
+		public static SimulationRandom rng = new(1);
+		public static PropagationModel Model;
+		public static bool Pack;
+		internal static bool ForceFull;
+		internal static bool UseTables=true, Direct=true, DenseReference, Native=true, Burst=true;
+		static SnapshotReference reference;
+		internal static EventPlan Plan;
+		internal static int ActiveSeed;
+		internal static long Revision;
+		static bool dirty=true, packed;
+		static PropagationModel activeModel;
+		static DevPinInstance[] external;
+		static SimPin[] mapped;
+		static SimChip[] stack;
+		static int[] remaining;
+		internal static void RestoreViews() => Plan?.RestoreViews();
+		internal static bool Prepare(SimChip root)
+		{
+			if (root == prevRootSimChip && !dirty && Model==activeModel && Pack==packed) return false;
+			bool snapshot=Model==PropagationModel.Snapshot;
+			bool order=dirty || prevRootSimChip!=root || activeModel!=Model;
+			var newReference = snapshot && DenseReference ? new SnapshotReference(root) : null;
+			var newPlan = DenseReference ? null : new EventPlan(root,snapshot);
+			Plan?.Dispose();
+			reference=newReference;
+			Plan=newPlan;
+			prevRootSimChip=root;
+			external=null;
+			root.IndexView();
+			activeModel=Model;
+			packed=Pack;
+			dirty=false;
+			needsOrderPass |= order;
+			if (!snapshot)
+			{
+				int depth=Depth(root);
+				stack=new SimChip[depth];
+				remaining=new int[depth];
+			}
+			return true;
+		}
+
+		static int Depth(SimChip c)
+		{
+			int max=0;
+			foreach(var child in c.SubChips) if (!child.IsBuiltin) max=Math.Max(max,Depth(child));
+			return max+1;
+		}
+
+		public static int RunBatch(SimChip root, DevPinInstance[] inputs, SimAudio audio, int count)
+		{
+			long start = Stopwatch.GetTimestamp();
+			int done = 0;
+			while (done < count && done < 256)
+			{
+				if (simulationFrame == long.MaxValue)
+				{
+					if (done > 0) break;
+					throw new InvalidOperationException("Simulation reached the 64-bit tick limit.");
+				}
+				RunSimulationStep(root, inputs, audio);
+				done++;
+				if (Stopwatch.GetTimestamp()-start >= Stopwatch.Frequency/500) break;
+			}
+			return done;
+		}
+
 		static readonly Stopwatch stopwatch = Stopwatch.StartNew();
 		public static int stepsPerClockTransition;
-		public static int simulationFrame;
+		public static long simulationFrame;
 		static uint pcg_rngState;
+		internal static uint Pcg { get => pcg_rngState; set => pcg_rngState=value; }
+		internal static uint InitialPcg;
 
 		// When sim is first built, or whenever modified, it needs to run a less efficient pass in which the traversal order of the chips is determined
 		public static bool needsOrderPass;
@@ -25,67 +93,46 @@ namespace DLS.Simulation
 		static double elapsedSecondsOld;
 		static double deltaTime;
 		static SimAudio audioState;
+		internal static ulong NoteHash { get; private set; }
 
 		// Modifications to the sim are made from the main thread, but only applied on the sim thread to avoid conflicts
 		static readonly ConcurrentQueue<SimModifyCommand> modificationQueue = new();
 
-		// ---- Simulation outline ----
-		// 1) Forward the initial player-controlled input states to all connected pins.
-		// 2) Loop over all subchips not yet processed this frame, and process them if they are ready (i.e. all input pins have received all their inputs)
-		//    * Note: this means that the input pins must be aware of how many input connections they have (pins choose randomly between conflicting inputs)
-		//    * Note: if a pin has zero input connections, it should be considered as always ready
-		// 3) Forward the outputs of the processed subchips to their connected pins, and repeat steps 2 & 3 until no more subchips are ready for processing.
-		// 4) If all subchips have now been processed, then we're done. This is not necessarily the case though, since if an input pin depends on the output of its parent chip
-		//    (directly or indirectly), then it won't receive all its inputs until the chip has already been run, meaning that the chip must be processed before it is ready.
-		//    In this case we process one of the remaining unprocessed (and non-ready) subchips at random, and return to step 3.
-		//
-		// Optimization ideas (todo):
-		// * Compute lookup table for combinational chips
-		// * Ignore chip if inputs are same as last frame, and no internal pins changed state last frame.
-		//   (would have to make exception for chips containing things like clock or key chip, which can activate 'spontaneously')
-		// * Create simplified connections network allowing only builtin chips to be processed during simulation
-
 		public static void RunSimulationStep(SimChip rootSimChip, DevPinInstance[] inputPins, SimAudio audioState)
 		{
+			if (simulationFrame==long.MaxValue) throw new InvalidOperationException("64-bit tick limit");
 			Simulator.audioState = audioState;
 			audioState.InitFrame();
+			NoteHash = 0;
 
-			if (rootSimChip != prevRootSimChip)
-			{
-				needsOrderPass = true;
-				prevRootSimChip = rootSimChip;
-			}
+			Prepare(rootSimChip);
 
-			pcg_rngState = (uint)rng.Next();
+			InitialPcg = pcg_rngState = (uint)rng.Next();
 			canDynamicReorderThisFrame = simulationFrame % 100 == 0;
 			simulationFrame++; //
 
-			// Step 1) Get player-controlled input states and copy values to the sim
-			foreach (DevPinInstance input in inputPins)
+			if (external != inputPins)
 			{
-				try
-				{
-					SimPin simPin = rootSimChip.GetSimPinFromAddress(input.Pin.Address);
-					PinState.Set(ref simPin.State, input.Pin.PlayerInputState);
-
-					input.Pin.State = input.Pin.PlayerInputState;
-				}
-				catch (Exception)
-				{
-					// Possible for sim to be temporarily out of sync since running on separate threads, so just ignore failure to find pin.
-				}
+				external=inputPins;
+				mapped=inputPins.Length==0 ? Array.Empty<SimPin>() : new SimPin[inputPins.Length];
+				for(int i=0;i<mapped.Length;i++) mapped[i]=rootSimChip.GetSimPinFromAddress(inputPins[i].Pin.Address);
+			}
+			for(int i=0;i<mapped.Length;i++)
+			{
+				var pin=inputPins[i].Pin;
+				mapped[i].State=pin.PlayerInputState;
 			}
 
-			// Process
-			if (needsOrderPass)
+			if (ForceFull) Plan?.Refresh();
+			if (reference != null) reference.Tick();
+			else if (Model == PropagationModel.Snapshot) Plan.Tick();
+			else if (DenseReference || needsOrderPass || canDynamicReorderThisFrame && rootSimChip.Template?.Pure != true)
 			{
-				StepChipReorder(rootSimChip);
-				needsOrderPass = false;
+				StepOrdered(rootSimChip,needsOrderPass);
+				if (Plan != null) Plan.AfterOrderPass();
 			}
-			else
-			{
-				StepChip(rootSimChip);
-			}
+			else Plan.Tick();
+			needsOrderPass=false;
 
 			UpdateAudioState();
 		}
@@ -108,66 +155,42 @@ namespace DLS.Simulation
 			audioState.NotifyAllNotesRegistered(deltaTime);
 		}
 
-		// Recursively propagate signals through this chip and its subchips
-		static void StepChip(SimChip chip)
+		// The stack keeps chip boundaries and partial readiness exactly as in the
+		// original depth-first traversal, including the reversed local order.
+		static void StepOrdered(SimChip root,bool reorder)
 		{
-			// Propagate signal from all input dev-pins to all their connected pins
-			chip.Sim_PropagateInputs();
-
-			// NOTE: subchips are assumed to have been sorted in reverse order of desired visitation
-			for (int i = chip.SubChips.Length - 1; i >= 0; i--)
+			int top=0;
+			stack[0]=root;
+			remaining[0]=root.SubChips.Length;
+			root.Sim_PropagateInputs();
+			while (top>=0)
 			{
-				SimChip nextSubChip = chip.SubChips[i];
-
-				// Every n frames (for performance reasons) the simulation permits some random modifications to the chip traversal order.
-				// Here two chips may be swapped if they are not 'ready' (i.e. all inputs have not yet been received for this
-				// frame; indicating that the input relies on the output). The purpose of this reordering is to allow some variety in
-				// the outcomes of race-conditions (such as an SR latch having both inputs enabled, and then released).
-				if (canDynamicReorderThisFrame && i > 0 && !nextSubChip.Sim_IsReady() && RandomBool())
+				var chip=stack[top];
+				if (remaining[top]==0)
 				{
-					SimChip potentialSwapChip = chip.SubChips[i - 1];
-					if (!ChipTypeHelper.IsBusOriginType(potentialSwapChip.ChipType))
-					{
-						nextSubChip = potentialSwapChip;
-						(chip.SubChips[i], chip.SubChips[i - 1]) = (chip.SubChips[i - 1], chip.SubChips[i]);
-					}
+					if (top>0) chip.Sim_PropagateOutputs();
+					top--;
+					continue;
 				}
-
-				if (nextSubChip.IsBuiltin) ProcessBuiltinChip(nextSubChip); // We've reached a built-in chip, so process it directly
-				else StepChip(nextSubChip); // Recursively process custom chip
-
-				// Step 3) Forward the outputs of the processed subchip to connected pins
-				nextSubChip.Sim_PropagateOutputs();
-			}
-		}
-
-		// Recursively propagate signals through this chip and its subchips
-		// In the process, reorder all subchips based on order in which they become ready for processing (have received all their inputs)
-		// Note: the order here is reversed, so those ready first will be at the end of the array
-		static void StepChipReorder(SimChip chip)
-		{
-			chip.Sim_PropagateInputs();
-
-			SimChip[] subChips = chip.SubChips;
-			int numRemaining = subChips.Length;
-
-			while (numRemaining > 0)
-			{
-				int nextSubChipIndex = ChooseNextSubChip(subChips, numRemaining);
-				SimChip nextSubChip = subChips[nextSubChipIndex];
-
-				// "Remove" the chosen subchip from remaining sub chips.
-				// This is done by moving it to the end of the array and reducing the length of the span by one.
-				// This also places the subchip into (reverse) order, so that the traversal order need to be determined again on the next pass.
-				(subChips[nextSubChipIndex], subChips[numRemaining - 1]) = (subChips[numRemaining - 1], subChips[nextSubChipIndex]);
-				numRemaining--;
-
-				// Process chosen subchip
-				if (nextSubChip.ChipType == ChipType.Custom) StepChipReorder(nextSubChip); // Recursively process custom chip
-				else ProcessBuiltinChip(nextSubChip); // We've reached a built-in chip, so process it directly 
-
-				// Step 3) Forward the outputs of the processed subchip to connected pins
-				nextSubChip.Sim_PropagateOutputs();
+				var children=chip.SubChips;
+				int i=--remaining[top];
+				int pick=i;
+				if (reorder) pick=ChooseNextSubChip(children,i+1);
+				else if (canDynamicReorderThisFrame && i>0 && !children[i].Sim_IsReady() && RandomBool() &&
+					!ChipTypeHelper.IsBusOriginType(children[i-1].ChipType)) pick=i-1;
+				if (pick!=i) (children[pick],children[i])=(children[i],children[pick]);
+				var next=children[i];
+				if (next.IsBuiltin)
+				{
+					ProcessBuiltinChip(next);
+					next.Sim_PropagateOutputs();
+				}
+				else
+				{
+					next.Sim_PropagateInputs();
+					stack[++top]=next;
+					remaining[top]=next.SubChips.Length;
+				}
 			}
 		}
 
@@ -223,7 +246,7 @@ namespace DLS.Simulation
 			return result < uint.MaxValue / 2;
 		}
 
-		static void ProcessBuiltinChip(SimChip chip)
+		internal static void ProcessBuiltinChip(SimChip chip)
 		{
 			switch (chip.ChipType)
 			{
@@ -248,7 +271,9 @@ namespace DLS.Simulation
 
 					uint inputState = chip.InputPins[0].State;
 					bool pulseInputHigh = PinState.FirstBitHigh(inputState);
-					uint pulseTicksRemaining = chip.InternalState[pulseTicksRemainingIndex];
+					uint pulseTicksRemaining = chip.PulseDue < 0 ? chip.InternalState[pulseTicksRemainingIndex]
+						: (uint)Math.Max(0, chip.PulseDue - simulationFrame);
+					chip.InternalState[pulseTicksRemainingIndex] = pulseTicksRemaining;
 
 					if (pulseTicksRemaining == 0)
 					{
@@ -260,6 +285,8 @@ namespace DLS.Simulation
 						}
 					}
 
+					chip.PulseDue = pulseTicksRemaining == 0 || simulationFrame > long.MaxValue - pulseTicksRemaining
+						? -1 : simulationFrame + pulseTicksRemaining;
 					uint outputState = PinState.LogicLow;
 					if (pulseTicksRemaining > 0)
 					{
@@ -384,7 +411,7 @@ namespace DLS.Simulation
 						// Write to back-buffer
 						else if (PinState.FirstBitHigh(writePin))
 						{
-							uint addressIndex = PinState.GetBitStates(addressPin) + addressSpace;
+							uint addressIndex = (byte)addressPin + addressSpace;
 							uint data = (uint)(PinState.GetBitStates(redPin) | (PinState.GetBitStates(greenPin) << 4) | (PinState.GetBitStates(bluePin) << 8));
 							chip.InternalState[addressIndex] = data;
 						}
@@ -400,7 +427,7 @@ namespace DLS.Simulation
 					}
 
 					// Output current pixel colour
-					uint colData = chip.InternalState[PinState.GetBitStates(addressPin)];
+					uint colData = chip.InternalState[(byte)addressPin];
 					chip.OutputPins[0].State = (ushort)((colData >> 0) & 0b1111); // red
 					chip.OutputPins[1].State = (ushort)((colData >> 4) & 0b1111); // green
 					chip.OutputPins[2].State = (ushort)((colData >> 8) & 0b1111); // blue
@@ -435,7 +462,7 @@ namespace DLS.Simulation
 						// Write to back-buffer
 						else if (PinState.FirstBitHigh(writePin))
 						{
-							uint addressIndex = PinState.GetBitStates(addressPin) + addressSpace;
+							uint addressIndex = (byte)addressPin + addressSpace;
 							uint data = PinState.GetBitStates(pixelInputPin);
 							chip.InternalState[addressIndex] = data;
 						}
@@ -451,14 +478,14 @@ namespace DLS.Simulation
 					}
 
 					// Output current pixel colour
-					ushort pixelState = (ushort)chip.InternalState[PinState.GetBitStates(addressPin)];
+					ushort pixelState = (ushort)chip.InternalState[(byte)addressPin];
 					chip.OutputPins[0].State = pixelState;
 
 					break;
 				}
 				case ChipType.dev_Ram_8Bit:
 				{
-					uint addressPin = chip.InputPins[0].State;
+					int address = (byte)chip.InputPins[0].State;
 					uint dataPin = chip.InputPins[1].State;
 					uint writeEnablePin = chip.InputPins[2].State;
 					uint resetPin = chip.InputPins[3].State;
@@ -481,19 +508,23 @@ namespace DLS.Simulation
 						}
 						else if (PinState.FirstBitHigh(writeEnablePin))
 						{
-							chip.InternalState[PinState.GetBitStates(addressPin)] = PinState.GetBitStates(dataPin);
+							chip.InternalState[address] = PinState.GetBitStates(dataPin);
 						}
 					}
 
-					// Output data at current address
-					chip.OutputPins[0].State = (ushort)chip.InternalState[PinState.GetBitStates(addressPin)];
+					if (chip.LastReadAddress != address || isRisingEdge &&
+						(PinState.FirstBitHigh(resetPin) || PinState.FirstBitHigh(writeEnablePin)))
+					{
+						chip.LastReadAddress = address;
+						chip.OutputPins[0].State = (ushort)chip.InternalState[address];
+					}
 
 					break;
 				}
 				case ChipType.Rom_256x16:
 				{
 					const int ByteMask = 0b11111111;
-					uint address = PinState.GetBitStates(chip.InputPins[0].State);
+					uint address = (byte)chip.InputPins[0].State;
 					uint data = chip.InternalState[address];
 					chip.OutputPins[0].State = (ushort)((data >> 8) & ByteMask);
 					chip.OutputPins[1].State = (ushort)(data & ByteMask);
@@ -501,8 +532,9 @@ namespace DLS.Simulation
 				}
 				case ChipType.Buzzer:
 				{
-					int freqIndex = PinState.GetBitStates(chip.InputPins[0].State);
+					int freqIndex = (byte)chip.InputPins[0].State;
 					int volumeIndex = PinState.GetBitStates(chip.InputPins[1].State);
+					NoteHash = (NoteHash * 1099511628211UL) ^ ((ulong)freqIndex << 32) ^ (uint)volumeIndex;
 					audioState.RegisterNote(freqIndex, (uint)volumeIndex);
 					break;
 				}
@@ -527,43 +559,19 @@ namespace DLS.Simulation
 
 		public static SimChip BuildSimChip(ChipDescription chipDesc, ChipLibrary library, int subChipID, uint[] internalState)
 		{
-			SimChip simChip = BuildSimChipRecursive(chipDesc, library, subChipID, internalState);
-			return simChip;
+			var def = library.Compiler.Compile(chipDesc, library.TryGetChipDescription(chipDesc.Name ?? "", out var saved) && saved == chipDesc);
+			return DefinitionCompiler.Instantiate(def, subChipID, internalState);
 		}
 
-		// Recursively build full representation of chip from its description for simulation.
-		static SimChip BuildSimChipRecursive(ChipDescription chipDesc, ChipLibrary library, int subChipID, uint[] internalState)
-		{
-			// Recursively create subchips
-			SimChip[] subchips = chipDesc.SubChips.Length == 0 ? Array.Empty<SimChip>() : new SimChip[chipDesc.SubChips.Length];
+		internal static string CacheWarning;
 
-			for (int i = 0; i < chipDesc.SubChips.Length; i++)
-			{
-				SubChipDescription subchipDesc = chipDesc.SubChips[i];
-				ChipDescription subchipFullDesc = library.GetChipDescription(subchipDesc.Name);
-				SimChip subChip = BuildSimChipRecursive(subchipFullDesc, library, subchipDesc.ID, subchipDesc.InternalData);
-				subchips[i] = subChip;
-			}
-
-			SimChip simChip = new(chipDesc, subChipID, internalState, subchips);
-
-
-			// Create connections
-			for (int i = 0; i < chipDesc.Wires.Length; i++)
-			{
-				simChip.AddConnection(chipDesc.Wires[i].SourcePinAddress, chipDesc.Wires[i].TargetPinAddress);
-			}
-
-			return simChip;
-		}
-
-		public static void AddPin(SimChip simChip, int pinID, bool isInputPin)
+		public static void AddPin(SimChip simChip, int pinID, bool isInputPin, int width)
 		{
 			SimModifyCommand command = new()
 			{
 				type = SimModifyCommand.ModificationType.AddPin,
 				modifyTarget = simChip,
-				simPinToAdd = new SimPin(pinID, isInputPin, simChip),
+				simPinToAdd = new SimPin(pinID, isInputPin, simChip, width),
 				pinIsInputPin = isInputPin
 			};
 			modificationQueue.Enqueue(command);
@@ -630,14 +638,29 @@ namespace DLS.Simulation
 		}
 
 		// Note: this should only be called from the sim thread
+		public static void Configure(SimChip chip, uint[] data)
+		{
+			modificationQueue.Enqueue(new SimModifyCommand { type = SimModifyCommand.ModificationType.Configure,
+				modifyTarget = chip, subChipInternalData = data });
+		}
+
 		public static void ApplyModifications()
 		{
 			while (modificationQueue.Count > 0)
 			{
-				needsOrderPass = true;
-
 				if (modificationQueue.TryDequeue(out SimModifyCommand cmd))
 				{
+					Revision++;
+					if (cmd.type == SimModifyCommand.ModificationType.Configure)
+					{
+						cmd.modifyTarget.UpdateInternalState(cmd.subChipInternalData);
+						Plan?.Refresh();
+						continue;
+					}
+					needsOrderPass = true;
+					dirty=true;
+					cmd.modifyTarget.Template = null;
+					cmd.modifyTarget.Region = null;
 					if (cmd.type == SimModifyCommand.ModificationType.AddSubchip)
 					{
 						SimChip newSubChip = BuildSimChip(cmd.chipDesc, cmd.lib, cmd.subChipID, cmd.subChipInternalData);
@@ -667,8 +690,22 @@ namespace DLS.Simulation
 			}
 		}
 
-		public static void Reset()
+		public static void Reset(int seed = 1)
 		{
+			ActiveSeed=seed;
+			pcg_rngState=0;
+			Revision++;
+			rng = new SimulationRandom(seed);
+			prevRootSimChip = null;
+			Plan?.Dispose();
+			Plan=null;
+			stack=null;
+			external=null;
+			mapped=null;
+			reference=null;
+			dirty=true;
+			needsOrderPass = true;
+			audioState = null;
 			simulationFrame = 0;
 			modificationQueue?.Clear();
 			stopwatch.Restart();
@@ -680,6 +717,7 @@ namespace DLS.Simulation
 			public enum ModificationType
 			{
 				AddSubchip,
+				Configure,
 				RemoveSubChip,
 				AddConnection,
 				RemoveConnection,

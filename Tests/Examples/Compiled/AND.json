@@ -1,0 +1,219 @@
+{
+  "kind": "Compiled",
+  "schemaVersion": 3,
+  "compilerVersion": 5,
+  "semanticsVersion": 4,
+  "chipName": "AND",
+  "sourceHash": "8c83f4bb883bc46304eabca73406f90c4a7999713f769e9c2229f1cb8e7e1a5f",
+  "dependencies": [
+    {
+      "instanceID": 910879205,
+      "name": "NAND",
+      "childGraphHash": "b63204538298b3eea56e51f37753b50829f5c41313e67b4860029f636ba29030"
+    },
+    {
+      "instanceID": 1120748047,
+      "name": "NAND",
+      "childGraphHash": "b63204538298b3eea56e51f37753b50829f5c41313e67b4860029f636ba29030"
+    }
+  ],
+  "graphHash": "582a9c99ccb6f261b67820500e8eb209696922e5a1db453b34eb8fafddb51888",
+  "optionsHash": "e8a455d66e6f6bfccbc7010f67f802c6cfa75be67336e20b7965ef67e1bbc00d",
+  "artifactKey": "c4b0edbf918295992cd6802d8d20d7ee2500411e883f8c3555b889fc15abb986",
+  "ports": [
+    {
+      "id": 436332053,
+      "input": true,
+      "width": 1
+    },
+    {
+      "id": 123456040,
+      "input": true,
+      "width": 1
+    },
+    {
+      "id": 1580367471,
+      "input": false,
+      "width": 1
+    }
+  ],
+  "payload": {
+    "variants": [
+      {
+        "model": 0,
+        "strategy": "dag"
+      },
+      {
+        "model": 1,
+        "strategy": "basic"
+      }
+    ],
+    "instructions": [
+      {
+        "op": 1,
+        "instanceID": 910879205,
+        "rank": 0
+      },
+      {
+        "op": 1,
+        "instanceID": 1120748047,
+        "rank": 1
+      }
+    ],
+    "routes": [
+      [
+        0,
+        3
+      ],
+      [
+        1,
+        4
+      ],
+      [
+        5,
+        6
+      ],
+      [
+        5,
+        7
+      ],
+      [
+        8,
+        2
+      ]
+    ],
+    "levels": [
+      1,
+      2
+    ],
+    "regions": [
+      0,
+      1
+    ],
+    "scc": [
+      0,
+      1
+    ],
+    "tree64Layout": {
+      "Count": 2,
+      "Size": 1,
+      "Offsets": [
+        0
+      ],
+      "Lengths": [
+        1
+      ],
+      "Tails": [
+        3
+      ]
+    },
+    "targetOffsets": [
+      0,
+      1,
+      2,
+      2,
+      2,
+      2,
+      4,
+      4,
+      4,
+      5
+    ],
+    "targets": [
+      3,
+      4,
+      6,
+      7,
+      2
+    ],
+    "constants": [],
+    "operands": [
+      [
+        436332053,
+        436332053,
+        1,
+        1
+      ],
+      [
+        123456040,
+        123456040,
+        1,
+        1
+      ],
+      [
+        1580367471,
+        1580367471,
+        1,
+        0
+      ],
+      [
+        910879205,
+        0,
+        1,
+        0
+      ],
+      [
+        910879205,
+        1,
+        1,
+        0
+      ],
+      [
+        910879205,
+        2,
+        1,
+        1
+      ],
+      [
+        1120748047,
+        0,
+        1,
+        0
+      ],
+      [
+        1120748047,
+        1,
+        1,
+        0
+      ],
+      [
+        1120748047,
+        2,
+        1,
+        1
+      ]
+    ],
+    "signalCount": 9,
+    "childRefs": [
+      "b63204538298b3eea56e51f37753b50829f5c41313e67b4860029f636ba29030",
+      "b63204538298b3eea56e51f37753b50829f5c41313e67b4860029f636ba29030"
+    ],
+    "lutRefs": [
+      "e109461e7aed0c30c17c5b84282e16759d8bff2cfdd13578f8bb132645c00609"
+    ],
+    "stateLayout": [
+      1,
+      1
+    ],
+    "pinMap": [
+      {
+        "id": 436332053,
+        "input": true,
+        "width": 1
+      },
+      {
+        "id": 123456040,
+        "input": true,
+        "width": 1
+      },
+      {
+        "id": 1580367471,
+        "input": false,
+        "width": 1
+      }
+    ],
+    "packedGroups": [],
+    "laneRoutes": []
+  },
+  "payloadHash": "7c657beddc56670121361867a82827fd82bab1643504800242a041bde4e9648b"
+}

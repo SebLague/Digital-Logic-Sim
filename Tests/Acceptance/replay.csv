@@ -1,0 +1,11 @@
+model,chip,first,last,hash,random_draws
+SimpleDLS,XOR,18,207,6162e287bb36f031,207
+SimpleDLS,REG-8,18,207,55a526428eb98f6f,231
+SimpleDLS,D-LATCH,18,207,c72b38ccc7912b09,208
+SimpleDLS,BuzzTest,18,207,2b39d1aa107f6fc1,207
+SimpleDLS,KeyTest,18,207,6cb73a07e74e5b2b,207
+Snapshot,XOR,18,207,9b08dfedf244d9b3,207
+Snapshot,REG-8,18,207,de622c266227dd57,207
+Snapshot,D-LATCH,18,207,e1f325aa1c0dfa7d,207
+Snapshot,BuzzTest,18,207,2b39d1aa107f6fc1,207
+Snapshot,KeyTest,18,207,6cb73a07e74e5b2b,207

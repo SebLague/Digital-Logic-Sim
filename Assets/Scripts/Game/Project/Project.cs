@@ -54,26 +54,63 @@ namespace DLS.Game
 		public AudioState audioState;
 
 		// ---- Simulation settings and state ----
-		static readonly bool debug_logSimTime = false;
+		internal readonly object Boundary = new();
+		Thread simThread;
+		TickBudget budget = new();
+		readonly TickStats stats = new();
+		public long PendingSteps => budget.Remaining;
+		public double Lag => budget.DroppedSeconds;
+		public double TickMicros => stats.Microseconds;
+		public string Diagnostic { get; private set; }
+		ReplayJournal journal;
+		bool recording;
+		internal void CaptureCommands()
+		{
+			if (description.Pace != SimulationPace.Deterministic) { recording = false; return; }
+			if (!recording) { journal = new ReplayJournal(); recording = true; }
+			journal.Sample(rootSimChip, inputPins, description);
+		}
+
+		public void RequestSteps()
+		{
+			CaptureCommands();
+			journal?.Record("request", description.RequestedSteps);
+			budget.Request(description.RequestedSteps);
+		}
+
+		public void ExportReplay()
+		{
+			CaptureCommands();
+			if (journal == null) return;
+			try
+			{
+				string path = journal.Save(System.IO.Path.Combine(SavePaths.GetProjectPath(description.ProjectName), "Replays"));
+				Debug.Log("Saved simulation journal " + path);
+			}
+			catch (Exception e) { Debug.LogError(e.Message); }
+		}
 		static readonly bool debug_runSimMainThread = false;
 		public const float SimulationPerformanceTimeWindowSec = 1.5f;
 
 		bool simThreadActive;
 		public bool advanceSingleSimStep;
-		public int simPausedSingleStepCounter;
-		int mainThreadFrameCount;
+		public long simPausedSingleStepCounter;
 		DevPinInstance[] inputPins = Array.Empty<DevPinInstance>();
 		public int targetTicksPerSecond => Mathf.Max(1, description.Prefs_SimTargetStepsPerSecond);
 		public int stepsPerClockTransition => description.Prefs_SimStepsPerClockTick;
 		public bool simPaused => description.Prefs_SimPaused;
-		public double simAvgTicksPerSec { get; private set; }
+		public double simAvgTicksPerSec => stats.Tps;
 		public SimChip rootSimChip => editModeChip.SimChip;
 
 		public Project(ProjectDescription description, ChipLibrary chipLibrary)
 		{
 			ActiveProject = this;
+			Simulator.Reset(description.DeterministicSeed);
 			this.description = description;
 			this.chipLibrary = chipLibrary;
+			chipLibrary.CacheDirectory = SavePaths.GetProjectPath(description.ProjectName);
+			Simulator.Pack = description.ExperimentalPack64;
+			chipLibrary.InvalidatePlans();
 			SearchPopup.ClearRecentChips();
 		}
 
@@ -92,7 +129,12 @@ namespace DLS.Game
 			}
 
 			inputPins = editModeChip.GetInputPins();
-			mainThreadFrameCount++;
+			Simulator.ApplyModifications();
+			foreach (var view in chipViewStack) Simulator.Plan?.RestoreVisible(view.SimChip);
+			ViewedSimChip.IndexView();
+			ViewedChip.UpdateStateFromSim(ViewedSimChip, !CanEditViewedChip);
+			if (Simulator.CacheWarning != null) { Debug.LogWarning(Simulator.CacheWarning); Simulator.CacheWarning = null; }
+			if (Diagnostic != null) { Debug.LogError(Diagnostic); Diagnostic = null; }
 
 			if (debug_runSimMainThread)
 			{
@@ -109,9 +151,10 @@ namespace DLS.Game
 			}
 
 			simThreadActive = true;
-			Thread simThread = new(SimThread)
+			inputPins = editModeChip.GetInputPins();
+			simThread = new(SimThread)
 			{
-				Priority = System.Threading.ThreadPriority.Highest,
+				Priority = System.Threading.ThreadPriority.Normal,
 				Name = "DLS_SimThread",
 				IsBackground = true
 			};
@@ -126,6 +169,9 @@ namespace DLS.Game
 
 				DevChipInstance viewChip = DevChipInstance.LoadFromDescriptionTest(description, chipLibrary).devChip;
 				viewChip.SetSimChip(simChipToView);
+				Simulator.Plan?.RestoreVisible(simChipToView);
+				simChipToView.IndexView();
+				viewChip.UpdateStateFromSim(simChipToView, true);
 
 				controller.CancelEverything();
 				chipViewStack.Push(viewChip);
@@ -260,9 +306,10 @@ namespace DLS.Game
 			}
 		}
 
-		void SetNewActiveDevChip(DevChipInstance devChip)
+		internal void SetNewActiveDevChip(DevChipInstance devChip)
 		{
 			editModeChip = devChip;
+			inputPins = devChip.GetInputPins();
 			chipViewStack.Clear();
 			chipViewStack.Push(devChip);
 			viewedChipsString = string.Empty;
@@ -277,7 +324,7 @@ namespace DLS.Game
 		public void NotifyKeyChipBindingChanged(SubChipInstance keyChip, char newKey)
 		{
 			SimChip simChip = rootSimChip.GetSubChipFromID(keyChip.ID);
-			simChip.InternalState[0] = newKey;
+			Simulator.Configure(simChip, new uint[] { newKey });
 			keyChip.SetKeyChipActivationChar(newKey);
 		}
 
@@ -285,7 +332,7 @@ namespace DLS.Game
 		public void NotifyPulseWidthChanged(SubChipInstance chip, uint widthNew)
 		{
 			SimChip simChip = rootSimChip.GetSubChipFromID(chip.ID);
-			simChip.InternalState[0] = widthNew;
+			Simulator.Configure(simChip, new[] { widthNew });
 			chip.InternalData[0] = widthNew;
 		}
 
@@ -293,13 +340,13 @@ namespace DLS.Game
 		public void NotifyRomContentsEdited(SubChipInstance romChip)
 		{
 			SimChip simChip = rootSimChip.GetSubChipFromID(romChip.ID);
-			simChip.UpdateInternalState(romChip.InternalData);
+			Simulator.Configure(simChip, (uint[])romChip.InternalData.Clone());
 		}
 
 		public void NotifyLEDColourChanged(SubChipInstance ledChip, uint colIndex)
 		{
 			SimChip simChip = rootSimChip.GetSubChipFromID(ledChip.ID);
-			simChip.InternalState[0] = colIndex;
+			Simulator.Configure(simChip, new[] { colIndex });
 			ledChip.InternalData[0] = colIndex;
 		}
 
@@ -481,99 +528,81 @@ namespace DLS.Game
 		public bool ShouldSnapToGrid => KeyboardShortcuts.SnapModeHeld || (description.Prefs_Snapping == 1 && ShowGrid) || description.Prefs_Snapping == 2;
 		public bool ForceStraightWires => KeyboardShortcuts.StraightLineModeHeld || (description.Prefs_StraightWires == 1 && ShowGrid) || description.Prefs_StraightWires == 2;
 
+		public void RestartSimulation()
+		{
+			description.Prefs_SimPaused = true;
+			Simulator.ApplyModifications();
+			Simulator.Reset(description.DeterministicSeed);
+			rootSimChip.Restart();
+			budget = new TickBudget();
+			recording=false;
+			simPausedSingleStepCounter = 0;
+			advanceSingleSimStep = false;
+		}
+
 		public void NotifyExit()
 		{
-			simThreadActive = false;
+			lock (Boundary)
+			{
+				simThreadActive = false;
+				Monitor.PulseAll(Boundary);
+			}
+			if (!Monitor.IsEntered(Boundary)) JoinIfStopped();
+		}
+
+		internal void JoinIfStopped()
+		{
+			if (simThreadActive || simThread == null) return;
+			simThread.Join();
+			simThread = null;
+			Simulator.Reset();
 		}
 
 		void SimThread()
 		{
-			const int performanceTimeWindowMs = (int)(SimulationPerformanceTimeWindowSec * 1000);
-			Queue<long> tickCounterOverTimeWindow = new();
-			int simLastMainThreadSyncFrame = -1;
-
-			Stopwatch stopwatch = new();
-			Stopwatch stopwatchTotal = Stopwatch.StartNew();
-
-			while (simThreadActive)
+			var timer = Stopwatch.StartNew();
+			double previous = 0;
+			while (true)
 			{
-				Simulator.ApplyModifications();
-				// ---- A new frame has been reached on main thread  ----
-				if (mainThreadFrameCount > simLastMainThreadSyncFrame)
+				lock (Boundary)
 				{
-					simLastMainThreadSyncFrame = mainThreadFrameCount;
-					// Update graphical state from sim
-					// Note: update graphical state even when paused so that subchips are automatically if viewed
-					ViewedChip.UpdateStateFromSim(ViewedSimChip, !CanEditViewedChip);
-
-					// Log sim time
-					if (debug_logSimTime)
+					if (!simThreadActive) return;
+					try
 					{
-						double elapsedMs = stopwatchTotal.ElapsedTicks * (1000.0 / Stopwatch.Frequency);
-						int frame = Simulator.simulationFrame;
-						if (frame > 0) UnityEngine.Debug.Log($"Avg sim step time: {elapsedMs / frame} ms NumSteps: {frame} secs: {elapsedMs / 1000.0:0.00}");
+						Simulator.ApplyModifications();
+						if (rootSimChip == null) { Monitor.Wait(Boundary); continue; }
+						Simulator.stepsPerClockTransition = Math.Max(0, stepsPerClockTransition);
+						Simulator.Model = description.Propagation;
+						Simulator.Pack = description.ExperimentalPack64;
+						if (Simulator.Prepare(rootSimChip)) budget.Suspend();
+						CaptureCommands();
+						double now = timer.Elapsed.TotalSeconds;
+						int count = budget.Poll(description.Pace, targetTicksPerSecond, simPaused, now-previous);
+						previous = now;
+						bool single = advanceSingleSimStep;
+						advanceSingleSimStep = false;
+						if (single) { count = 1; if (recording) journal.Record("single", 1); }
+						if (count == 0)
+						{
+							stats.Add(now, 0, 0);
+							Simulator.UpdateInPausedState();
+							Monitor.Wait(Boundary, budget.WaitMs);
+							continue;
+						}
+						int completed = Simulator.RunBatch(rootSimChip, inputPins, audioState.simAudio, count);
+						if (single) simPausedSingleStepCounter++;
+						else { simPausedSingleStepCounter = 0; budget.Complete(completed); }
+						stats.Add(now, completed, timer.Elapsed.TotalSeconds-now);
+					}
+					catch (Exception e)
+					{
+						Diagnostic = e.ToString();
+						description.Prefs_SimPaused = true;
+						budget.Suspend();
+						Monitor.Wait(Boundary);
 					}
 				}
-
-				// If sim is paused, sleep a bit and then check again
-				// Also handle advancing a single step
-				if (simPaused && !advanceSingleSimStep)
-				{
-					Simulator.UpdateInPausedState();
-					stopwatchTotal.Stop();
-					Thread.Sleep(10);
-					continue;
-				}
-
-				if (advanceSingleSimStep)
-				{
-					simPausedSingleStepCounter++;
-					advanceSingleSimStep = false;
-				}
-				else simPausedSingleStepCounter = 0;
-
-				double targetTickDurationMs = 1000.0 / targetTicksPerSecond;
-				stopwatch.Restart();
-				if (!stopwatchTotal.IsRunning) stopwatchTotal.Start();
-
-				// ---- Run sim ----
-				Simulator.stepsPerClockTransition = stepsPerClockTransition;
-				SimChip simChip = rootSimChip;
-				if (simChip == null) continue; // Could potentially be null for a frame when switching between chips
-				Simulator.RunSimulationStep(simChip, inputPins, audioState.simAudio);
-
-				// ---- Wait some amount of time (if needed) to try to hit the target ticks per second ----
-				while (true)
-				{
-					double elapsedMs = stopwatch.ElapsedTicks * (1000.0 / Stopwatch.Frequency);
-					double waitMs = targetTickDurationMs - elapsedMs;
-
-					if (waitMs <= 0) break;
-
-					// Wait some cycles before checking timer again (todo: better approach?)
-					Thread.SpinWait(10);
-				}
-
-				// ---- Update perf counter (measures average num ticks over last n seconds) ----
-				long elapsedMsTotal = stopwatchTotal.ElapsedMilliseconds;
-				tickCounterOverTimeWindow.Enqueue(elapsedMsTotal);
-				while (tickCounterOverTimeWindow.Count > 0)
-				{
-					if (elapsedMsTotal - tickCounterOverTimeWindow.Peek() > performanceTimeWindowMs)
-					{
-						tickCounterOverTimeWindow.Dequeue();
-					}
-					else break;
-				}
-
-				if (tickCounterOverTimeWindow.Count > 0)
-				{
-					double activeWindowMs = elapsedMsTotal - tickCounterOverTimeWindow.Peek();
-					if (activeWindowMs > 0)
-					{
-						simAvgTicksPerSec = tickCounterOverTimeWindow.Count / activeWindowMs * 1000;
-					}
-				}
+				Thread.Yield();
 			}
 		}
 
@@ -582,6 +611,7 @@ namespace DLS.Game
 			Simulator.stepsPerClockTransition = stepsPerClockTransition;
 			Simulator.ApplyModifications();
 			Simulator.RunSimulationStep(rootSimChip, inputPins, audioState.simAudio);
+			Simulator.RestoreViews();
 			ViewedChip.UpdateStateFromSim(ViewedSimChip, !CanEditViewedChip);
 		}
 

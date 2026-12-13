@@ -41,8 +41,10 @@ namespace DLS.Game
 		public void RebuildSimulation()
 		{
 			ChipDescription desc = DescriptionCreator.CreateChipDescription(this);
-			SimChip simChip = Simulator.BuildSimChip(desc, Project.ActiveProject.chipLibrary);
-			SetSimChip(simChip);
+			Simulator.ApplyModifications();
+			Simulator.RestoreViews();
+			var definition = Project.ActiveProject.chipLibrary.Compiler.Compile(desc, false);
+			SetSimChip(DefinitionCompiler.Instantiate(definition, -1, null, SimChip));
 		}
 
 
@@ -228,7 +230,7 @@ namespace DLS.Game
 			AddElement(pin);
 			if (!isLoadingFromFile)
 			{
-				Simulator.AddPin(SimChip, pin.ID, pin.IsInputPin);
+				Simulator.AddPin(SimChip, pin.ID, pin.IsInputPin, (int)pin.BitCount);
 			}
 		}
 
@@ -416,15 +418,21 @@ namespace DLS.Game
 
 		// Update the currently viewed chip from the state of the corresponding simChip.
 		// Optionally don't set input pins since player controls these (at least when editing a chip, rather than viewing it)
+		public long PublishedTick { get; private set; }
+		public long PublishedRevision { get; private set; }
+
 		public void UpdateStateFromSim(SimChip simChip, bool updateInputPins)
 		{
+			simChip.IndexView();
+			PublishedTick = Simulator.simulationFrame;
+			PublishedRevision = Simulator.Revision;
 			try
 			{
 				foreach (IMoveable element in Elements)
 				{
 					if (element is DevPinInstance devPin)
 					{
-						if (devPin.IsInputPin && !updateInputPins) continue;
+						if (devPin.IsInputPin && !updateInputPins) { devPin.Pin.State = devPin.Pin.PlayerInputState; continue; }
 
 						SimPin simPin = simChip.GetSimPinFromAddress(devPin.Pin.Address);
 						devPin.Pin.State = simPin.State;
@@ -438,7 +446,11 @@ namespace DLS.Game
 					// -- Subchip --
 					else if (element is SubChipInstance subChip)
 					{
-						// Update the state of each output pin on the subchip to match the state of corresponding pin in the simulation
+						if (subChip.Displays.Count > 0)
+						{
+							var owner = simChip.TryGetSubChipFromID(subChip.ID).chip;
+							foreach (var display in subChip.Displays) display.Publish(owner);
+						}
 						foreach (PinInstance subChipOutputPin in subChip.OutputPins)
 						{
 							SimPin simPin = simChip.GetSimPinFromAddress(subChipOutputPin.Address);

@@ -127,7 +127,7 @@ namespace DLS.Game
 			{
 				if (InteractionState.PinUnderMouse != null)
 				{
-					SimPin simPin = Project.ActiveProject.rootSimChip.GetSimPinFromAddress(InteractionState.PinUnderMouse.Address);
+					var simPin = InteractionState.PinUnderMouse;
 					ushort bitData = PinState.GetBitStates(simPin.State);
 					ushort tristateFlags = PinState.GetTristateFlags(simPin.State);
 					string bitString = StringHelper.CreateBinaryString(bitData, true);

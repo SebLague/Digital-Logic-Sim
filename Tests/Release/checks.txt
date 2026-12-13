@@ -1,0 +1,10 @@
+Migration and Tree64 boundaries OK
+T01/T03 seven gates x 9 input pairs x 4 modes OK
+T02 input width 0, 1, 2, 3, 8, 15, 16, 17 OK
+T03/T07 three drivers, data/Z, source and RNG 1/4/8 bits OK
+T04/T05/T14a LSHIFT-8, timed LUT, startup, pulse 0/1/0 and replay OK
+T02/T17 ADDER-8 131072 rows x managed/Burst OK
+T13 DevRAM 256 addresses, hold, priority and isolation OK
+T16 int boundary, zero CLOCK and long stop OK
+T12a rank 70, lanes 0/63, data and Z OK
+64 NAND calibration scalar 1% p50 37/35 p95 39/36 10% p50 38/35 p95 39/37 50% p50 41/47 p95 42/84 100% p50 70/51 p95 115/51

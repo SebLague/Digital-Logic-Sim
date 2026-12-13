@@ -36,7 +36,7 @@ namespace DLS.Graphics
 			WorldDrawer.DrawGridIfActive(ColHelper.MakeCol255(0, 0, 0, 100));
 
 			Draw.StartLayer(Vector2.zero, 1, false);
-			DevSceneDrawer.DrawSubchipDisplays(chip, null, true);
+			DevSceneDrawer.DrawSubchipDisplays(chip, outOfBoundsDisplay: true);
 
 			bool chipResizeHascontrol = HandleChipResizing(chip);
 			HandleDisplaySelection(!chipResizeHascontrol);
